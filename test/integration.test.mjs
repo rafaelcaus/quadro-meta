@@ -357,7 +357,7 @@ test('consumo: diz que é usado, mostra o limite mais perto do fim e atualiza du
  // durante o trabalho, sem fim de resposta, o relógio relê o consumo
  five=69.4;clock=t0+15000;await ticks.at(-1)();assert.equal(await chip(),'5h: 69% usado');
  week=90;clock=t0+30000;await ticks.at(-1)();assert.equal(await chip(),'Semana: 90% usado');
- $.session.usage=async()=>({context:{percent:20},rateLimits:[]});clock=t0+45000;await ticks.at(-1)();assert.equal(await chip(),'Memória: 20% usada');
+ $.session.usage=async()=>({context:{percent:20},rateLimits:[]});storage.delete('limits');clock=t0+45000;await ticks.at(-1)();assert.equal(await chip(),'Memória: 20% usada');
 });
 
 test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
@@ -370,4 +370,26 @@ test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
  await call({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:3,estado:'dispensada',evidencia:'e'},{id:4,estado:'executando'}]});
  await find(await draw(),x=>x.key==='meta-tarefas').onPress();
  assert.deepEqual(await lines(),['Em aberto','▶  quatro','○  dois','○  cinco','Concluídas','✓  um','–  tres']);
+});
+
+test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, até a nova chegar',async()=>{
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const chip=async()=>find(await draw(),x=>x.key==='meta-consumo').label;
+ const texts=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out};
+ const t0=9000000,iso=min=>new Date(t0+min*60000).toISOString();
+ const plan=()=>run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Cache',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
+ $.session.id=async()=>'conversa-cache-1';
+ $.session.usage=async()=>({context:{percent:24},rateLimits:[{kind:'five_hour',percentUsed:71,resetsAt:iso(60)},{kind:'seven_day',percentUsed:10,resetsAt:iso(3000)}]});
+ clock=t0;await run('session.start');await plan();assert.equal(await chip(),'5h: 71% usado');
+ // outra conversa, app recém-aberto: o Claude ainda não informou os limites
+ $.session.id=async()=>'conversa-cache-2';$.session.usage=async()=>({context:{percent:5},rateLimits:[]});
+ clock=t0+20*60000;await run('session.start');await plan();
+ assert.equal(await chip(),'5h: ~71% usado');
+ await find(await draw(),x=>x.key==='meta-consumo').onPress();
+ let t=await texts();assert.ok(t.includes('5 horas: 71% usado · volta em 40min'),t.join('|'));assert.ok(t.includes('Última leitura há 20min; atualiza quando o Claude responder.'));
+ // limite que já voltou não é mostrado
+ clock=t0+90*60000;await ticks.at(-1)();assert.equal(await chip(),'Semana: ~10% usado');
+ // chegou a leitura nova
+ $.session.usage=async()=>({context:{percent:6},rateLimits:[{kind:'five_hour',percentUsed:3,resetsAt:iso(400)}]});
+ clock=t0+91*60000;await ticks.at(-1)();assert.equal(await chip(),'5h: 3% usado');assert.equal((await texts()).some(x=>x.startsWith('Última leitura')),false);
 });

@@ -12,7 +12,8 @@ const actKey=()=>'activity:'+key
 async function loadActivity($){editing=false;confirming=false;section='';usage=null;try{act=restoreActivity(await $.store.get(actKey()))}catch{act=emptyActivity()}}
 async function saveActivity($){redraw($);try{if(key)await $.store.set(actKey(),JSON.parse(JSON.stringify(act)))}catch{}}
 let readAt=0
-async function readUsage($){try{usage=await $.session.usage()}catch{usage=null}}
+// Ao abrir o app os limites ainda não chegaram: usa a última leitura (vale para a conta, em qualquer conversa).
+async function readUsage($){try{usage=await $.session.usage()}catch{usage=null}try{const now=await $.clock.now();if(usage?.rateLimits?.length){await $.store.set('limits',{at:now,rateLimits:usage.rateLimits.map(v=>({kind:v.kind,percentUsed:v.percentUsed,resetsAt:v.resetsAt}))});return}const saved=await $.store.get('limits');const open=(saved?.rateLimits||[]).filter(v=>!v.resetsAt||Date.parse(v.resetsAt)>now);if(open.length)usage={...usage,rateLimits:open,readAt:saved.at}}catch{}}
 async function toggle($,kind){section=section===kind?'':kind;if(section)await readUsage($);redraw($)}
 const GREEN='#5fd0a3',AMBER='#e5b567',RED='#e5736b',BLUE='#6ab0ff',SOFT='#9a9a9a'
 const OPEN=[['executando','▶',BLUE],['bloqueada','!',AMBER],['pendente','○',null]]

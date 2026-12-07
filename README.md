@@ -1,0 +1,126 @@
+# quadro-meta
+
+**Veja o que o Claude está fazendo, sem sair da conversa.** Um quadro em português, logo acima da caixa de mensagem do Claude Code, com a meta, o plano, o progresso, o tempo e o que falta de você.
+
+![Quadro com a meta em andamento](docs/quadro-trabalhando.svg)
+
+> As imagens desta página são ilustrações com dados de exemplo. A aparência real segue o app.
+
+## O que ele faz
+
+| Recurso | Para que serve |
+|---|---|
+| Meta e plano | O Claude escreve o objetivo, os critérios de aceite e as tarefas |
+| Barra de progresso | Quantas tarefas foram concluídas |
+| Cronômetro | Tempo de trabalho; para quando a meta está pausada, bloqueada ou concluída |
+| Roda girando | Mostra que a meta está em andamento |
+| "Precisa de você" | Quando o Claude depende de uma resposta, o quadro avisa o que falta |
+| Botões | Pausar, retomar, ver o plano, editar e excluir |
+| Tarefas | Lista completa, com o que já foi feito |
+| Skills, agentes e consumo | O que foi usado nesta conversa e quanto da memória e do limite já foi |
+| Ligação com o `/goal` | Peça "crie uma meta: …" e o `/goal` do app é ligado |
+
+### Lista de tarefas
+![Lista de tarefas aberta](docs/quadro-tarefas.svg)
+
+### Skills, agentes e consumo
+![Três colunas: skills, agentes e consumo](docs/quadro-paineis.svg)
+
+### Quando falta algo de você
+![Meta bloqueada esperando o usuário](docs/quadro-precisa-de-voce.svg)
+
+## Status
+
+| Status | Cor | Quer dizer |
+|---|---|---|
+| PLANEJANDO | azul | o Claude está montando o plano |
+| TRABALHANDO | verde | executando |
+| AGUARDANDO | cinza | esperando a próxima mensagem |
+| EM VALIDAÇÃO | roxo | tarefas feitas, conferindo as provas |
+| CONCLUÍDA | verde | objetivo cumprido |
+| PAUSADA | amarelo | você pausou |
+| COM BLOQUEIO | amarelo | alguma tarefa travou |
+| BLOQUEADA | vermelho | precisa de você |
+| CANCELADA | cinza | meta cancelada |
+
+## Botões
+
+| Botão | O que faz |
+|---|---|
+| ⏸ Pausar | Interrompe a resposta em andamento e desliga o `/goal`. Nada é apagado |
+| ▶ Retomar | Pede ao Claude que continue. Não vale como autorização para ações que a pedem |
+| ☰ Ver | Abre o plano completo, com critérios e registros |
+| ✎ Editar | Muda o objetivo (Salvar ou Cancelar) |
+| ✕ Excluir | Pede confirmação antes de tirar a meta |
+
+## Instalar
+
+Precisa do Claude Code **2.1.335 ou mais novo**, com suporte a mods.
+
+No terminal do Claude Code:
+
+```
+/plugin install quadro-meta --marketplace rafaelcaus/quadro-meta
+```
+
+No app do computador: **+** ao lado da caixa de mensagem → **Plugins** → **Add marketplace** → `rafaelcaus/quadro-meta` → **Add plugin**.
+
+Abra uma conversa nova depois de instalar.
+
+### Receber as atualizações
+
+Para repositórios de terceiros, a atualização automática vem **desligada**. Para ligar: no terminal, `/plugin` → **Marketplaces** → `quadro-meta` → ativar a atualização automática. Ela não é imediata. Para atualizar na hora:
+
+```
+claude plugin marketplace update quadro-meta
+claude plugin update quadro-meta@quadro-meta
+```
+
+Depois reabra o app.
+
+## Como usar
+
+- **Meta que o Claude persegue até cumprir:** escreva `crie uma meta: arrumar a página de contato e testar` (ou use `/goal`).
+- **Pedido com várias etapas:** peça normalmente; o Claude registra o plano no quadro.
+- `/meta` abre o plano. `/meta ocultar` e `/meta exibir` escondem e mostram o quadro. `/meta auto-off` desliga as instruções automáticas só nesta conversa.
+
+### Desligar as instruções automáticas
+
+O mod acrescenta um texto curto de orientação às suas mensagens, o que gasta um pouco do seu limite. Para parar com isso, desligue a opção **Instruções automáticas** do plugin (na instalação, ou depois em `/config` no terminal). O `/goal` e os avisos de meta pausada ou bloqueada continuam.
+
+## Segurança e privacidade
+
+- **Não usa a internet**: o código não faz nenhuma chamada de rede.
+- **Não executa programas** e não escreve nos arquivos do seu projeto.
+- **Lê o final do registro da própria conversa**, só para saber se o `/goal` foi cumprido.
+- **Guarda no seu computador** a meta, o plano, o histórico das últimas metas e os nomes das skills e agentes usados. Há um filtro básico que oculta formatos comuns de chave; mesmo assim, não escreva segredos em metas.
+- **Pode agir na conversa**: ao clicar nos botões, envia uma mensagem em seu nome, liga ou desliga o `/goal` e interrompe a resposta em andamento.
+- Mods rodam dentro do seu Claude Code. Antes de instalar qualquer um (este também), vale ler o código: está em [`hooks/`](hooks/).
+
+## Limitações
+
+- Visto funcionando na tela apenas no **app do Windows**. Mac, terminal, VS Code e celular não foram conferidos na tela.
+- Depende de formatos internos do app que não são documentados: uma atualização do Claude Code pode quebrar parte do quadro.
+- A porcentagem conta tarefas concluídas, não o esforço.
+- O app não permite rolagem dentro do quadro.
+- Não altera a barra lateral do app.
+
+## Desinstalar
+
+```
+claude plugin uninstall quadro-meta@quadro-meta
+```
+
+## Problemas e sugestões
+
+Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que aconteceu e a versão do app. Não cole chaves nem dados pessoais.
+
+## Novidades
+
+- **1.0.0** — primeira versão pública.
+
+## Autoria e licença
+
+Desenvolvido por [**rafaelcaus**](https://github.com/rafaelcaus). Licença [Apache 2.0](LICENSE): pode usar, copiar e modificar, mantendo o aviso de autoria ([NOTICE](NOTICE)) e indicando o que mudou.
+
+Projeto independente, sem vínculo com a Anthropic.

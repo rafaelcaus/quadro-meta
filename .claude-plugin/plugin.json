@@ -1,0 +1,25 @@
+{
+  "name": "quadro-meta",
+  "version": "1.0.0",
+  "description": "Quadro da meta acima da caixa de mensagem: plano, progresso, tempo, tarefas, skills, agentes e consumo. Em português.",
+  "author": {
+    "name": "rafaelcaus",
+    "url": "https://github.com/rafaelcaus"
+  },
+  "homepage": "https://github.com/rafaelcaus/quadro-meta",
+  "repository": "https://github.com/rafaelcaus/quadro-meta",
+  "license": "Apache-2.0",
+  "keywords": ["goal", "meta", "plano", "progresso", "portugues"],
+  "engines": {
+    "claude-code": ">=2.1.335"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "instrucoes_automaticas": {
+      "type": "boolean",
+      "title": "Instruções automáticas",
+      "description": "Ligado: o mod orienta o Claude a montar o plano a cada pedido. Desligado: só quando você usar /goal ou pedir o plano.",
+      "default": true
+    }
+  }
+}

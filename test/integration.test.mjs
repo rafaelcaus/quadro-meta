@@ -1,0 +1,246 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {register} from '../hooks/register.mjs'
+// Mock of the documented host methods; NOT a real Claude Desktop runtime.
+const handlers=[];register((name,filter,fn)=>handlers.push({name,filter:fn?filter:null,fn:fn||filter}));
+let clock=1000, opened=[], storage=new Map(), ticks=[], registered=[];
+const el={Box:p=>({type:'Box',...p}),Text:p=>({type:'Text',...p}),Button:p=>({type:'Button',...p})}
+let shared=null;const $={state:{set:async(ref,v)=>{assert.deepEqual(ref,{plugin:'quadro-meta',key:'snapshot'});shared=v}},clock:{now:async()=>clock,every:(n,f)=>ticks.push(f)},session:{id:async()=>'fake-conversation'},store:{get:async k=>storage.get(k),set:async(k,v)=>storage.set(k,v)},tool:{register:async x=>{registered.push(x.name);return {tool:'mcp__quadro-meta__'+x.name}}},command:{register:async x=>registered.push(x.name)},ui:{invalidate:()=>{},log:()=>{},toast:()=>{},resolve:()=>el,open:async x=>opened.push(x)}}
+const handler=(name,filter)=>handlers.find(x=>x.name===name&&(filter||name!=='command.run'||x.filter)&&(!filter||Object.entries(filter).every(([k,v])=>x.filter?.[k]===v)))?.fn;
+const run=(name,e={},filter,next=async x=>x)=>handler(name,filter)($,e,next)
+const find=(tree,p)=>{if(!tree||typeof tree!=='object')return null;if(p(tree))return tree;for(const n of tree.children||[]){const r=find(n,p);if(r)return r}return null}
+test('hooks: plano, botão, painel, relógio, persistência e passthrough',async()=>{
+ await run('session.start');assert.deepEqual(registered,['goal','plano','meta']);
+ const r=await run('prompt.submit',{text:'faça tudo q falta',context:['anterior']});assert.equal(r.text,'faça tudo q falta');assert.equal(r.context[0],'anterior');assert.match(r.context[1],/Reformule o objetivo/);
+ await run('turn.start');
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Concluir revisão',criterios:['Tudo testado'],tarefas:[{titulo:'Testar',aceite:'Teste passa'}]});
+ let band=await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);assert.ok(find(band,x=>x.type==='Text'&&x.children.some(z=>String(z).includes('TRABALHANDO'))));assert.ok(find(band,x=>x.type==='Text'&&x.children.includes('Concluir revisão')));
+ await find(band,x=>x.key==='meta-ver').onPress();assert.equal(opened[0].id,'meta-plano');
+ clock=62000;await ticks[0]();band=await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);assert.ok(find(band,x=>x.type==='Text'&&x.children.includes('00:01:01')));
+ const detail=await run('ui.render',{requestId:'meta-plano'},{component:'Pane'});assert.ok(find(detail,x=>x.type==='Text'&&x.children.some(z=>String(z).includes('Teste passa'))));
+ assert.ok(storage.get('session:fake-conversation').goal);assert.equal(shared.title,'Concluir revisão');assert.equal(shared.tasks[0].criterion,'Teste passa');assert.deepEqual(await run('tool.call',{tool:'Bash',command:'ignored'}),{tool:'Bash',command:'ignored'});
+ const denied=await run('tool.call',{tool:'mcp__quadro-meta__plano',agentId:'fake',acao:'validar'});assert.match(denied.result,/principal/);
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'teste sintético'}]});
+ assert.equal(storage.get('session:fake-conversation').goal.status,'ativa');
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'validar',evidencia:'teste sintético'});assert.equal(storage.get('session:fake-conversation').goal.status,'concluida');
+ const native=await run('command.run',{command:'goal',args:'fazer tudo'},{command:'goal'},async()=>({context:['original']}));assert.equal(native.context[0],'original');assert.match(native.context[1],/Este \/goal/);assert.equal(storage.get('session:fake-conversation').goal.source,'native');
+ await run('command.run',{command:'goal',args:'clear'},{command:'goal'},async()=>({}));assert.equal(storage.get('session:fake-conversation').goal.status,'cancelada');
+});
+
+test('avisos automáticos não recebem orientação',async()=>{
+ for(const e of [{text:'x',origin:{kind:'task-notification'}},{text:'x',origin:{kind:'peer'}},{text:'x',isMeta:true}]) assert.equal((await run('prompt.submit',e)).context,undefined);
+ for(const kind of ['composer','bridge','sdk']) assert.match((await run('prompt.submit',{text:'faça',origin:{kind}})).context[0],/META/);
+});
+test('quadro: tarefas, skills, agentes e consumo abrem e fecham sem alterar resultados',async()=>{
+ $.session.usage=async()=>({context:{percent:34.4},rateLimits:[{kind:'five_hour',percentUsed:12}]});
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Meta extras',criterios:['ok'],tarefas:[{titulo:'Primeira',aceite:'a'}]});
+ const out={result:'ok'};assert.equal(await run('tool.call',{tool:'Skill',skill:'diagnose'},null,async()=>out),out);
+ await run('tool.call',{tool:'Skill',skill:'negada'},null,async()=>({deny:'não'}));
+ await run('agent.spawn',{subagentType:'Explore'},null,async()=>({agentId:'ag1'}));await run('turn.complete',{agentId:'ag1'});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const press=async k=>find(await draw(),x=>x.key==='meta-'+k).onPress();
+ const has=async rx=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>rx.test(String(z))));
+ assert.equal(await has(/Primeira/),false);
+ const extras=[/diagnose/,/Explore — encerrado/,/34%/,/5 horas: 12%/];
+ await press('tarefas');assert.ok(await has(/Primeira/));assert.equal(await has(/diagnose/),false);
+ await press('tarefas');assert.equal(await has(/Primeira/),false);
+ for(const k of ['skills','agentes','consumo']){
+  await press(k);for(const rx of extras)assert.ok(await has(rx),k+' '+rx);assert.equal(await has(/Primeira/),false);assert.equal(await has(/negada/),false);
+  await press(k);assert.equal(await has(/diagnose/),false);
+ }
+ assert.equal(storage.get('activity:session:fake-conversation').skills[0].name,'diagnose');
+});
+test('pedido de meta: a ferramenta liga o /goal depois do turno, sem bloquear a mensagem',async()=>{
+ const ran=[],filled=[],timers=[];$.clock.after=(ms,fn)=>timers.push(fn);$.command.run=async x=>{ran.push(x);return {}};$.prompt={fill:async x=>filled.push(x)};
+ const m=await run('prompt.submit',{text:'meta: terminar a tela',origin:{kind:'sdk'}});assert.equal(m.drop,undefined);assert.match(m.context[0],/mcp__quadro-meta__goal/);
+ const r=await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'terminar a tela e testar'});assert.match(r.result,/será ligado/);assert.equal(ran.length,0);
+ await timers.shift()();assert.deepEqual(ran,[{command:'goal',args:'terminar a tela e testar'}]);assert.equal(storage.get('session:fake-conversation').goal.source,'native');
+ await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'cancelar'});await timers.shift()();assert.equal(ran[1].args,'clear');assert.equal(storage.get('session:fake-conversation').goal.status,'cancelada');
+ assert.match((await run('tool.call',{tool:'mcp__quadro-meta__goal',agentId:'a',objetivo:'x'})).result,/principal/);assert.equal(timers.length,0);
+ $.command.run=async()=>{throw Error('não')};await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'outra coisa'});await timers.shift()();assert.deepEqual(filled,[{text:'/goal outra coisa'}]);
+});
+
+test('/goal cumprido no registro do app encerra a meta; sem veredito válido, não encerra',async()=>{
+ const timers=[];$.clock.after=(ms,fn)=>timers.push(fn);$.command.run=async()=>({});let rows=[];
+ $.session.info=async()=>({transcriptPath:'t'});$.fs={stat:async()=>({size:10}),read:async()=>rows.map(r=>JSON.stringify(r)).join('\n')};
+ clock=500000;await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'somar dois e dois'});await timers.shift()();
+ const goal=()=>storage.get('session:fake-conversation').goal;assert.equal(goal().status,'planejando');
+ const composed=await run('prompt.compose',{},null,async()=>({sections:[]}));assert.match(composed.sections[0].text,/painel meta/);
+ const row=(extra,ts=600000)=>({type:'attachment',timestamp:new Date(ts).toISOString(),attachment:{type:'goal_status',condition:'somar dois e dois',...extra}});
+ rows=[row({met:false,sentinel:true}),row({met:true},1000),{type:'user',message:'"goal_status" met true'},{...row({met:true}),isSidechain:true}];
+ await run('turn.complete',{});assert.equal(goal().status,'planejando');
+ rows.push(row({met:true,reason:'respondido'}));await run('turn.complete',{});assert.equal(goal().status,'concluida');
+ const done=await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);assert.ok(find(done,x=>x.type==='Text'&&x.children.includes('100% · objetivo cumprido')));assert.equal(find(done,x=>x.type==='Text'&&x.children.includes('Definindo etapas…')),null);
+ assert.equal((await run('prompt.compose',{},null,async()=>({sections:[]}))).sections.length,0);
+});
+
+test('topo: pausar, continuar, editar e excluir com confirmação',async()=>{
+ const ran=[],timers=[];$.clock.after=(ms,fn)=>timers.push(fn);$.command.run=async x=>{ran.push(x.args);return {}};el.Input=p=>({type:'Input',...p});
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const press=async k=>{await find(await draw(),x=>x.key===k).onPress()};const flush=async()=>{while(timers.length)await timers.shift()()};
+ clock=900000;await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'revisar o cadastro'});await flush();ran.length=0;
+ await run('turn.start');await press('meta-pause');await flush();assert.equal(goal().paused,true);assert.deepEqual(ran,['clear']);assert.ok(find(await draw(),x=>x.type==='Text'&&x.children.includes('⏸ PAUSADA')));
+ clock+=60000;await press('meta-play');await flush();assert.equal(goal().paused,false);assert.equal(ran[1],'revisar o cadastro');assert.equal(goal().startedAt,960000);
+ await press('meta-edit');await find(await draw(),x=>x.key==='meta-input').onSubmit('revisar o cadastro e testar');await flush();assert.equal(goal().title,'revisar o cadastro e testar');assert.equal(ran[2],'revisar o cadastro e testar');
+ await press('meta-delete');assert.ok(goal());await press('meta-delete-no');assert.ok(goal());
+ await press('meta-delete');await press('meta-delete-yes');await flush();assert.equal(goal(),null);assert.equal(ran[3],'clear');assert.equal(await draw(),null);
+ $.command.run=async()=>{throw Error('não')};await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Auto',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
+ await run('turn.start');await press('meta-pause');assert.equal(goal().paused,true);assert.equal(timers.length,0);
+});
+
+test('bloqueio: mostra o que falta, orienta o próximo pedido e desbloqueia',async()=>{
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const has=async v=>!!find(await draw(),x=>x.type==='Text'&&x.children.includes(v));
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ assert.match((await call({acao:'bloquear'})).result,/o que falta/);
+ await call({acao:'bloquear',evidencia:'autorizar a publicação'});assert.ok(await has('! BLOQUEADA'));assert.ok(await has('autorizar a publicação'));
+ const r=await run('prompt.submit',{text:'pode publicar',origin:{kind:'sdk'}});assert.match(r.context[0],/META BLOQUEADA aguardando: autorizar a publicação/);assert.match(r.context[1],/acao=bloquear/);
+ await call({acao:'desbloquear'});assert.equal(goal().blocked,null);assert.equal(await has('! BLOQUEADA'),false);
+});
+
+test('skill digitada com / é contada; comando do app e de mod não',async()=>{
+ const h=handlers.find(x=>x.name==='command.run'&&!x.filter).fn;
+ $.command.list=async()=>[{name:'diagnose',source:'user'},{name:'goal',source:'builtin'},{name:'central',source:'plugin'}];
+ const out={text:'ok'};for(const command of ['diagnose','goal','central'])assert.equal(await h($,{command},async()=>out),out);
+ const names=storage.get('activity:session:fake-conversation').skills.map(x=>x.name);assert.ok(names.includes('diagnose'));assert.equal(names.includes('goal'),false);assert.equal(names.includes('central'),false);
+});
+
+test('bloqueada: tempo parado, botão Retomar pede para continuar sem virar autorização',async()=>{
+ const sent=[],timers=[];$.clock.after=(ms,fn)=>timers.push(fn);$.prompt={submit:async x=>{sent.push(x.text);return {}}};
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ clock=2000000;await call({acao:'desbloquear'});await find(await draw(),x=>x.key==='meta-play').onPress();while(timers.length)await timers.shift()();sent.length=0;await run('turn.start');const t0=goal().startedAt;
+ await call({acao:'bloquear',evidencia:'autorizar a publicação'});
+ clock+=90000;await ticks[0]();let d=await draw();assert.equal(find(d,x=>x.key==='meta-pause'),null);assert.equal(find(d,x=>x.key==='meta-play').label,'▶ Retomar');
+ const frozen=find(d,x=>x.type==='Text'&&/^\d\d:\d\d:\d\d$/.test(String(x.children[0]))).children[0];
+ clock+=90000;await ticks[0]();assert.ok(find(await draw(),x=>x.type==='Text'&&x.children[0]===frozen));
+ await find(await draw(),x=>x.key==='meta-play').onPress();while(timers.length)await timers.shift()();
+ assert.equal(goal().blocked,null);assert.equal(goal().startedAt,t0+180000);assert.match(sent[0],/NÃO é autorização/);assert.match(sent[0],/autorizar a publicação/);
+});
+
+test('layout: meta na linha do selo, contadores, sim visível e campo de várias linhas',async()=>{
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ let d=await draw();const head=d.children[0];assert.ok(find(head,x=>x.type==='Text'&&x.children[0]==='Meta: '));
+ for(const [k,rx] of [['meta-tarefas',/Tarefas \d+\/\d+/],['meta-skills',/Skills \d+/],['meta-agentes',/Agentes \d+/],['meta-consumo',/Consumo (\d+%|–)/]])assert.match(find(d,x=>x.key===k).label,rx);
+ assert.equal(find(head,x=>x.type==='Button'),null);
+ await find(d,x=>x.key==='meta-delete').onPress();d=await draw();assert.equal(find(d,x=>x.key==='meta-delete-yes').label,'✔ Sim');await find(d,x=>x.key==='meta-delete-no').onPress();
+ await find(await draw(),x=>x.key==='meta-edit').onPress();d=await draw();assert.equal(find(d,x=>x.key==='meta-input').rows,4);await find(d,x=>x.key==='meta-edit').onPress();
+});
+
+test('tarefas ocupam a largura toda e aparecem completas',async()=>{
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ await find(await draw(),x=>x.key==='meta-tarefas').onPress();const d=await draw();
+ const box=find(d,x=>x.type==='Box'&&x.width==='100%'&&x.children?.[0]?.children?.[0]==='Tarefas');assert.ok(box);
+ assert.ok(box.children.slice(1).every(x=>x.wrap==='wrap'));
+ const col=(v,n)=>find(v,x=>x.type==='Box'&&x.width===n[1]&&x.children?.[0]?.children?.[0]===n[0]);
+ assert.ok(!col(d,['Consumo','33%']),'tarefas não abre as três colunas');
+ for(const key of ['meta-skills','meta-agentes','meta-consumo']){
+  await find(await draw(),x=>x.key===key).onPress();const v=await draw();
+  for(const name of ['Skills','Agentes','Consumo'])assert.ok(col(v,[name,'33%']),key+' sem '+name);
+  assert.ok(!col(v,['Tarefas','100%']),key+' não mostra tarefas');
+  await find(v,x=>x.key===key).onPress();assert.ok(!col(await draw(),['Consumo','33%']));
+ }
+});
+
+test('muitas tarefas: todas aparecem, inclusive concluídas, antes das três colunas',async()=>{
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const draw=()=>run('ui.render',{props:{maxRows:17}},{component:'AbovePrompt'},async()=>null);
+ await call({acao:'adicionar',tarefas:Array.from({length:9},(_,i)=>({titulo:'Item longo '+(i+1),aceite:'a'}))});
+ const first=await draw();await find(first,x=>x.key==='meta-tarefas').onPress();
+ const d=await draw();
+ assert.ok(!find(d,x=>x.key==='meta-down'));
+ for(let i=1;i<=9;i++)assert.ok(find(d,x=>x.type==='Text'&&String(x.children[0]).includes('Item longo '+i)),'faltou '+i);
+ await find(d,x=>x.key==='meta-tarefas').onPress();
+});
+
+test('pergunta aberta na tela: quadro BLOQUEADA até responder, mesmo se pular',async()=>{
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Meta pergunta',criterios:['ok'],tarefas:[{titulo:'Perguntar',aceite:'a'}]});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const has=async v=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>String(z).includes(v)));
+ const out={result:'azul'};let during;
+ assert.equal(await run('tool.call',{tool:'AskUserQuestion'},null,async()=>{during={blocked:!!goal().blocked,badge:await has('BLOQUEADA'),play:!!find(await draw(),x=>x.key==='meta-play')};return out}),out);
+ assert.deepEqual(during,{blocked:true,badge:true,play:false});
+ assert.equal(goal().blocked,null);assert.equal(await has('BLOQUEADA'),false);
+ await assert.rejects(()=>run('tool.call',{tool:'AskUserQuestion'},null,async()=>{throw Error('parou')}),/parou/);
+ assert.ok(goal().blocked,'pergunta interrompida mantém o bloqueio');
+ await run('tool.call',{tool:'AskUserQuestion'},null,async()=>out);assert.equal(goal().blocked,null);
+ const head=(await draw()).children[0];assert.ok(find(head,x=>x.type==='Box'&&x.minWidth===0&&x.overflow==='hidden'));
+});
+
+test('roda verde gira em andamento e some quando depende do usuário',async()=>{
+ el.Svg=p=>({type:'Svg',...p});
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const spin=async()=>find((await draw()).children[0],x=>x.type==='Svg'&&x.source.includes('animateTransform'));
+ await call({acao:'planejar',titulo:'Meta giro',criterios:['ok'],tarefas:[{titulo:'Um',aceite:'a'},{titulo:'Dois',aceite:'a'}]});
+ const on=await spin();assert.ok(on,'em andamento');assert.match(on.source,/from="0 6 6" to="360 6 6"/);assert.match(on.source,/#5fd0a3/);
+ await call({acao:'bloquear',evidencia:'sua resposta'});assert.ok(!await spin(),'bloqueada');
+ await call({acao:'desbloquear'});assert.ok(await spin());
+ await find(await draw(),x=>x.key==='meta-delete').onPress();await find(await draw(),x=>x.key==='meta-delete-yes').onPress();
+ delete el.Svg;
+});
+
+test('meta bloqueada: /goal não re-chama; pergunta respondida libera o bloqueio',async()=>{
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const stop=()=>run('classic.Stop',{},null,async()=>({block:'continue a meta',systemMessage:'x'}));
+ await call({acao:'planejar',titulo:'Meta parada',criterios:['ok'],tarefas:[{titulo:'Um',aceite:'a'}]});
+ assert.equal((await stop()).block,'continue a meta','sem bloqueio o /goal segue normal');
+ const b=await call({acao:'bloquear',evidencia:'sua cor favorita'});assert.match(b.result,/AskUserQuestion/);
+ const held=await stop();assert.equal(held.block,undefined);assert.equal(held.systemMessage,'x');
+ const skip={result:{questions:[],answers:{'Qual cor?':'[No preference]'}}};
+ assert.equal(await run('tool.call',{tool:'AskUserQuestion'},null,async()=>skip),skip);assert.ok(goal().blocked,'Pular mantém o bloqueio');
+ assert.equal((await stop()).block,undefined,'depois de Pular o /goal não re-chama');
+ await run('tool.call',{tool:'AskUserQuestion'},null,async()=>({result:{questions:[],answers:{'Qual cor?':'Azul'}}}));assert.equal(goal().blocked,null);
+ assert.equal((await stop()).block,'continue a meta');
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ await find(await draw(),x=>x.key==='meta-delete').onPress();await find(await draw(),x=>x.key==='meta-delete-yes').onPress();
+});
+
+test('botões de ação interrompem de verdade a resposta em andamento',async()=>{
+ const order=[],timers=[];
+ $.turn={abort:async x=>order.push('abort '+x.turnId)};$.clock.after=(ms,fn)=>timers.push(fn);
+ $.command.run=async x=>{order.push(x.command+' '+x.args);return {}};$.prompt={fill:async()=>{},submit:async x=>{order.push('submit');return {}}};
+ const flush=async()=>{while(timers.length)await timers.shift()()};
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const press=async k=>find(await draw(),x=>x.key==='meta-'+k).onPress();
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ const turn=id=>run('turn.start',{turnId:id});
+ const start=async()=>{await run('tool.call',{tool:'mcp__quadro-meta__goal',objetivo:'escrever ideias'});await flush();order.length=0};
+
+ await start();await turn('t1');await press('pause');await flush();
+ assert.deepEqual(order,['abort t1','goal clear']);assert.equal(goal().paused,true);
+ const m=await run('prompt.submit',{text:'outra coisa',origin:{kind:'composer'}});assert.match(m.context.join(' '),/META PAUSADA/);
+ order.length=0;await press('play');await flush();assert.deepEqual(order,['goal escrever ideias']);
+
+ order.length=0;await turn('t2');await press('edit');await find(await draw(),x=>x.key==='meta-input').onSubmit('novo objetivo');await flush();
+ assert.deepEqual(order,['abort t2','goal novo objetivo']);
+
+ order.length=0;await turn('t3');await press('delete');await press('delete-yes');await flush();
+ assert.deepEqual(order,['abort t3','goal clear']);assert.equal(goal(),null);
+
+ await start();await turn('t4');await run('turn.complete',{turnId:'t4'});order.length=0;
+ await press('delete');await press('delete-yes');await flush();assert.deepEqual(order,['goal clear'],'parado: nada a interromper');
+});
+
+test('cada botão de ação tem sua cor; editar tem Salvar verde e Cancelar vermelho',async()=>{
+ el.Input=p=>({type:'Input',...p});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const color=async k=>find(await draw(),x=>x.type==='Box'&&x.children?.[0]?.key==='meta-'+k)?.backgroundColor;
+ const press=async k=>find(await draw(),x=>x.key==='meta-'+k).onPress();
+ const goal=()=>storage.get('session:fake-conversation').goal;
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Meta cores',criterios:['ok'],tarefas:[{titulo:'Um',aceite:'a'}]});
+ const GREEN='#1f7a4d',RED='#a23530';
+ const used=[await color('play')||await color('pause'),await color('ver'),await color('edit'),await color('delete')];
+ assert.equal(new Set(used).size,4,'cores: '+used);
+ await press('delete');assert.equal(await color('delete-yes'),GREEN);assert.equal(await color('delete-no'),RED);await press('delete-no');
+ await press('edit');assert.equal(await color('save'),GREEN);assert.equal(await color('cancel'),RED);
+ await press('cancel');assert.ok(!find(await draw(),x=>x.key==='meta-input'));assert.equal(goal().title,'Meta cores');
+ await press('edit');find(await draw(),x=>x.key==='meta-input').onInput('Meta cores nova');await press('save');
+ assert.equal(goal().title,'Meta cores nova');assert.ok(!find(await draw(),x=>x.key==='meta-input'));
+ await press('delete');await press('delete-yes');delete el.Input;
+});

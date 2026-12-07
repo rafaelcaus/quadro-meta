@@ -1,0 +1,6 @@
+{
+  "name": "quadro-meta",
+  "owner": { "name": "rafaelcaus" },
+  "description": "Quadro da meta para o Claude Code, em português.",
+  "plugins": [{ "name": "quadro-meta", "source": "./", "description": "Quadro da meta acima da caixa de mensagem." }]
+}

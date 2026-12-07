@@ -1,0 +1,27 @@
+import { expect, test } from 'claude-code/testing'
+const BAND = { plugin: 'quadro-meta', component: 'AbovePrompt', props: { hasSurvey: false, bodyColumns: 90 } } as const
+test('pausar interrompe o turno no motor real', async ($, on) => {
+  const store = new Map()
+  const aborted: string[] = []
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.after', () => ({ value: undefined }))
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.log', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('state.set', () => ({ value: { isWritten: true, version: 1 } }))
+  on('session.id', () => ({ value: 'sintetica' }))
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => { store.set(e.key, e.value); return { value: undefined } })
+  on('tool.register', (_, e) => ({ value: { tool: 'mcp__quadro-meta__' + (e as { name: string }).name } }) as never)
+  on('command.register', () => ({ value: { command: 'meta' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.abort', (_, e) => { aborted.push(e.turnId); return { value: undefined } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  await $.tool.call({ tool: 'mcp__quadro-meta__plano', acao: 'planejar', titulo: 'Longa', criterios: ['ok'], tarefas: [{ titulo: 'Um', aceite: 'a' }] } as never)
+  await $.turn.start({ text: 'vai', turnId: 'turno-1' } as never)
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'meta-pause' })
+  expect(aborted).toEqual(['turno-1'])
+})

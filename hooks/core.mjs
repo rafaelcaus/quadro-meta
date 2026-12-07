@@ -1,0 +1,120 @@
+// Pure state machine. No network, shell, filesystem or model access.
+export const VERSION = 1
+export const STATES = ['pendente','executando','bloqueada','concluida','dispensada']
+export const DONE = new Set(['concluida','dispensada'])
+const copy = x => JSON.parse(JSON.stringify(x))
+// Strip control characters, terminal escapes and common secret patterns.
+export function clean(v, max=320) {
+  return typeof v === 'string' ? v.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\b(?:sk-[\w-]{12,}|gh[pousr]_[\w-]{12,}|github_pat_[\w-]{12,}|AKIA[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g,'[ocultado]').replace(/\s+/g,' ').trim().slice(0,max) : ''
+}
+export function initial() { return {version:VERSION, goal:null, history:[], hidden:false, auto:true} }
+export function restore(v) {
+  if (!v || v.version!==VERSION || !Array.isArray(v.history)) return initial()
+  const g=v.goal
+  if (g && (!Array.isArray(g.tasks) || g.tasks.length>200 || !Array.isArray(g.criteria) || !Number.isFinite(g.startedAt) || !Number.isInteger(g.nextId) || typeof g.title!=='string' || !['auto','native'].includes(g.source) || !['planejando','ativa','revisao','concluida','cancelada'].includes(g.status) || g.tasks.some(t=>!t||!Number.isInteger(t.id)||!STATES.includes(t.status)||typeof t.title!=='string'||typeof t.criterion!=='string'))) return initial()
+  return {...initial(),...copy(v),goal:g?{...copy(g),working:false}:null}
+}
+export const terminal = g => !!g && ['concluida','cancelada'].includes(g.status)
+function archive(s) { if(s.goal) s.history=[...s.history,copy(s.goal)].slice(-10) }
+export function newNative(s,now) {
+  const n=copy(s); archive(n)
+  n.goal={id:String(now),source:'native',title:'Definindo a meta…',criteria:[],tasks:[],nextId:1,status:'planejando',startedAt:now,endedAt:null,working:false,validation:null,nativeCheck:null}
+  return n
+}
+export function cancelNative(s,now) {
+  const n=copy(s); if(n.goal?.source==='native'&&!terminal(n.goal)) {n.goal.status='cancelada';n.goal.endedAt=now;n.goal.working=false} return n
+}
+export function cancelAutomatic(s,now) {
+  const n=copy(s); if(n.goal?.source==='auto'&&!terminal(n.goal)) {n.goal.status='cancelada';n.goal.endedAt=now;n.goal.working=false} return n
+}
+export function progress(g) {
+  const tasks=(g?.tasks||[]).filter(t=>t.status!=='dispensada')
+  const done=tasks.filter(t=>t.status==='concluida').length
+  return {done,total:tasks.length,pct:tasks.length?Math.floor(done/tasks.length*100):null}
+}
+export function elapsed(g,now) {
+  const sec=Math.max(0,Math.floor(((g.endedAt??now)-g.startedAt)/1000));
+  return [Math.floor(sec/3600),Math.floor(sec%3600/60),sec%60].map(x=>String(x).padStart(2,'0')).join(':')
+}
+export function statusLabel(g) {
+  if(g.status==='cancelada')return 'CANCELADA'
+  if(g.status==='concluida')return 'CONCLUÍDA'
+  if(g.status==='planejando'&&!g.blocked)return 'PLANEJANDO'
+  if(g.blocked)return 'BLOQUEADA'
+  if(g.status==='revisao')return g.source==='native'?'VALIDAÇÃO /GOAL':'EM VALIDAÇÃO'
+  if(progress(g).pct===100)return 'EM VALIDAÇÃO'
+  if(g.tasks.some(t=>t.status==='bloqueada'))return 'COM BLOQUEIO'
+  return g.working?'TRABALHANDO':'AGUARDANDO'
+}
+export function summary(g) {
+  if(!g)return 'Nenhuma meta registrada.'
+  const p=progress(g)
+  return `Meta: ${g.title} | ${statusLabel(g)} | ${p.done}/${p.total} tarefas\n${g.tasks.map(t=>`#${t.id} [${t.status}] ${t.group?`${t.group}: `:''}${t.title}${t.note?` — ${t.note}`:''}`).join('\n')}`
+}
+function append(g,items) {
+  if(!Array.isArray(items)||items.length<1||g.tasks.length+items.length>200) throw Error('Informe entre 1 e 200 tarefas no total.')
+  for(const x of items) {
+    const title=clean(x?.titulo,180), criterion=clean(x?.aceite,300),group=clean(x?.etapa,80)
+    if(!title||!criterion)throw Error('Cada tarefa exige título e critério de aceite.')
+    g.tasks.push({id:g.nextId++,title,criterion,group,status:'pendente',note:''})
+  }
+}
+export function apply(state,input,now,{working=true}={}) {
+  const action=input?.acao; const fail=msg=>({ok:false,state,message:msg});
+  if(action==='ver')return {ok:true,state,message:summary(state.goal)}
+  const s=copy(state); let g=s.goal
+  try {
+    if(action==='bloquear'||action==='desbloquear') {
+      if(!g||terminal(g))throw Error('Não existe meta em andamento.')
+      if(action==='bloquear') {const reason=clean(input.evidencia,300);if(!reason)throw Error('Informe em evidencia o que falta para continuar.');g.blocked={reason,at:now};g.working=false}
+      else {if(g.blocked&&!g.paused)g.startedAt+=Math.max(0,now-g.blocked.at);g.blocked=null;g.working=working}
+      return {ok:true,state:s,message:`${g.title} | ${statusLabel(g)}`}
+    }
+    if(action==='planejar') {
+      const title=clean(input.titulo,160),criteria=Array.isArray(input.criterios)?input.criterios.map(x=>clean(x,300)).filter(Boolean):[]
+      if(!title||criteria.length<1||criteria.length>20)throw Error('Informe título reformulado e 1–20 critérios de aceite.')
+      if(g&&!terminal(g)&&!['planejando','revisao'].includes(g.status))throw Error('Já existe meta não encerrada. Atualize ou adicione tarefas; não substitua o plano.')
+      if(g?.status==='planejando'&&g.source==='native') {g.title=title;g.criteria=criteria;g.status='ativa';g.working=working}
+      else {archive(s);g={id:String(now),source:'auto',title,criteria,tasks:[],nextId:1,status:'ativa',startedAt:now,endedAt:null,working,validation:null,nativeCheck:null};s.goal=g}
+      append(g,input.tarefas)
+    } else {
+      if(!g||terminal(g)||g.status==='planejando')throw Error('Não existe plano em andamento. Use planejar quando houver uma nova meta.')
+      if(action==='adicionar') {append(g,input.tarefas);g.validation=null;g.status='ativa'}
+      else if(action==='atualizar') {
+        const changes=input.atualizacoes;
+        if(!Array.isArray(changes)||!changes.length||changes.length>100)throw Error('Informe as atualizações das tarefas.')
+        const ids=new Set()
+        for(const c of changes) {
+          if(ids.has(c.id))throw Error('ID repetido na mesma atualização.');ids.add(c.id)
+          const t=g.tasks.find(t=>t.id===c.id),status=c.estado,note=clean(c.evidencia,400)
+          if(!t||!STATES.includes(status))throw Error('ID ou estado inválido.')
+          if(['concluida','dispensada','bloqueada'].includes(status)&&!note)throw Error('Conclusão, dispensa ou bloqueio exige evidência/justificativa.')
+          if(t.status==='concluida'&&status==='dispensada')throw Error('Não dispense uma tarefa concluída; reabra primeiro se necessário.')
+          t.status=status;t.note=note
+        }
+        g.validation=null;g.status='ativa'
+      } else if(action==='validar') {
+        const p=progress(g),proof=clean(input.evidencia,1000)
+        if(!proof||!p.total||p.done!==p.total||g.tasks.some(t=>!DONE.has(t.status)))throw Error('Validação exige todas as tarefas necessárias concluídas e evidência final.')
+        g.validation={at:now,proof,by:'claude'};g.blocked=null
+        if(g.source==='native') {g.status='revisao'}
+        else {g.status='concluida';g.endedAt=now;g.working=false}
+      } else throw Error('Ação desconhecida.')
+    }
+    const p=progress(s.goal)
+    const ids=(action==='planejar'||action==='adicionar')?` | IDs novos: ${s.goal.tasks.slice(-input.tarefas.length).map(t=>`#${t.id} ${t.title}`).join('; ')}`:''
+    return {ok:true,state:s,message:`${s.goal.title} | ${statusLabel(s.goal)} | ${p.done}/${p.total} tarefas${ids}`}
+  } catch(e) {return fail(e.message)}
+}
+// Native goal check is only accepted from structured engine attachment, never model prose.
+// Unknown, empty, sentinel or stale records must NOT confirm completion.
+export function nativeVerdict(s,attachment,now) {
+  const g=s.goal;
+  if(!g||g.source!=='native'||terminal(g)||!attachment||attachment.type!=='goal_status'||attachment.sentinel||typeof attachment.met!=='boolean')return s
+  if (Number.isFinite(attachment.timestamp) && attachment.timestamp<g.startedAt) return s
+  const n=copy(s),ng=n.goal;
+  ng.nativeCheck={met:attachment.met,reason:clean(attachment.reason,400),at:now}
+  if(attachment.met) {if(ng.title==='Definindo a meta…'&&attachment.condition)ng.title=clean(attachment.condition,160);ng.status='concluida';ng.endedAt=now;ng.working=false;ng.blocked=null}
+  else if(!attachment.met&&ng.validation){ng.validation=null;ng.status='ativa'}
+  return n
+}

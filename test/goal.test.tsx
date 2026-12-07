@@ -1,0 +1,33 @@
+import { expect, test } from 'claude-code/testing'
+test('meta: texto vira /goal no motor real', async ($, on) => {
+  const store = new Map()
+  const ran: string[] = []
+  let later: (() => unknown) | undefined
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.after', () => ({ value: undefined }))
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.log', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('state.set', () => ({ value: { isWritten: true, version: 1 } }))
+  on('session.id', () => ({ value: 'sintetica' }))
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => { store.set(e.key, e.value); return { value: undefined } })
+  on('tool.register', (_, e) => ({ value: { tool: 'mcp__quadro-meta__' + (e as { name: string }).name } }) as never)
+  on('command.register', () => ({ value: { command: 'meta' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('command.run', (_, e) => { ran.push(e.command + ' ' + e.args); return {} })
+  const row = { type: 'attachment', timestamp: new Date(5000).toISOString(), attachment: { type: 'goal_status', met: true, condition: 'x' } }
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }) as never)
+  on('fs.stat', () => ({ value: { size: 10 } }) as never)
+  on('fs.read', () => ({ value: JSON.stringify(row) }) as never)
+  on('turn.complete', () => ({ text: '4' }) as never)
+  on('command.run', { command: 'goal' }, () => ({}))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  const r = await $.tool.call({ tool: 'mcp__quadro-meta__goal', objetivo: 'terminar a tela' } as never)
+  expect(JSON.stringify(r)).toContain('ligado')
+  await $.command.run({ command: 'goal', args: 'somar' } as never)
+  await $.turn.complete({ answer: '4' } as never)
+  expect((store.get('session:sintetica') as { goal: { status: string } }).goal.status).toBe('concluida')
+})

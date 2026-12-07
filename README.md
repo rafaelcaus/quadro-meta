@@ -128,6 +128,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.9** — Consumo em uma linha só, com letra menor e coluna mais larga.
 - **1.0.8** — Ao abrir o app, os limites já aparecem pela última leitura, marcada com ~, até a primeira resposta.
 - **1.0.7** — Imagens da página atualizadas com a lista de tarefas, as skills e o consumo novos.
 - **1.0.6** — Consumo mostra quanto já foi usado, o limite mais perto do fim e o tempo para voltar, atualizando durante o trabalho; tarefas em aberto ficam em cima.

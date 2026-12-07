@@ -41,7 +41,7 @@ test('quadro: tarefas, skills, agentes e consumo abrem e fecham sem alterar resu
  const press=async k=>find(await draw(),x=>x.key==='meta-'+k).onPress();
  const has=async rx=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>rx.test(String(z))));
  assert.equal(await has(/Primeira/),false);
- const extras=[/diagnose/,/Explore — encerrado/,/34%/,/5 horas: 12%/];
+ const extras=[/diagnose/,/Explore — encerrado/,/34%/,/5h: 12%/];
  await press('tarefas');assert.ok(await has(/Primeira/));assert.equal(await has(/diagnose/),false);
  await press('tarefas');assert.equal(await has(/Primeira/),false);
  for(const k of ['skills','agentes','consumo']){
@@ -137,12 +137,12 @@ test('tarefas ocupam a largura toda e aparecem completas',async()=>{
  const box=find(d,x=>x.type==='Box'&&x.width==='100%'&&x.children?.[0]?.children?.[0]==='Tarefas');assert.ok(box);
  assert.ok(box.children.slice(1).every(x=>x.wrap==='wrap'));
  const col=(v,n)=>find(v,x=>x.type==='Box'&&x.width===n[1]&&x.children?.[0]?.children?.[0]===n[0]);
- assert.ok(!col(d,['Consumo','33%']),'tarefas não abre as três colunas');
+ assert.ok(!col(d,['Consumo (usado)','40%']),'tarefas não abre as três colunas');
  for(const key of ['meta-skills','meta-agentes','meta-consumo']){
   await find(await draw(),x=>x.key===key).onPress();const v=await draw();
-  for(const name of ['Skills','Agentes','Consumo'])assert.ok(col(v,[name,'33%']),key+' sem '+name);
+  for(const [name,w] of [['Skills','34%'],['Agentes','26%'],['Consumo (usado)','40%']])assert.ok(col(v,[name,w]),key+' sem '+name);
   assert.ok(!col(v,['Tarefas','100%']),key+' não mostra tarefas');
-  await find(v,x=>x.key===key).onPress();assert.ok(!col(await draw(),['Consumo','33%']));
+  await find(v,x=>x.key===key).onPress();assert.ok(!col(await draw(),['Consumo (usado)','40%']));
  }
 });
 
@@ -353,7 +353,9 @@ test('consumo: diz que é usado, mostra o limite mais perto do fim e atualiza du
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Consumo',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
  assert.equal(await chip(),'5h: 68% usado');
  await find(await draw(),x=>x.key==='meta-consumo').onPress();
- assert.ok(await has('Memória: 20% usada'));assert.ok(await has('5 horas: 68% usado · volta em 1h 12min'));assert.ok(await has('Semana: 9% usado · volta em 2 dias 5h'));
+ assert.ok(await has('Memória: 20%'));assert.ok(await has('5h: 68% · volta em 1h12'));assert.ok(await has('Semana: 9% · volta em 2d 5h'));assert.ok(await has('Consumo (usado)'));
+ // cada linha do consumo fica em uma linha só, com letra menor
+ const rows=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&/^(Memória|5h|Semana): \d+%( ·|$)/.test(String(n.children[0])))rows.push(n);(n.children||[]).forEach(walk)};walk(await draw());assert.equal(rows.length,3);for(const n of rows){assert.equal(n.wrap,'truncate-end');assert.equal(n.size,'footnote');assert.ok(n.children[0].length<=30,n.children[0])}
  // durante o trabalho, sem fim de resposta, o relógio relê o consumo
  five=69.4;clock=t0+15000;await ticks.at(-1)();assert.equal(await chip(),'5h: 69% usado');
  week=90;clock=t0+30000;await ticks.at(-1)();assert.equal(await chip(),'Semana: 90% usado');
@@ -386,10 +388,10 @@ test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, 
  clock=t0+20*60000;await run('session.start');await plan();
  assert.equal(await chip(),'5h: ~71% usado');
  await find(await draw(),x=>x.key==='meta-consumo').onPress();
- let t=await texts();assert.ok(t.includes('5 horas: 71% usado · volta em 40min'),t.join('|'));assert.ok(t.includes('Última leitura há 20min; atualiza quando o Claude responder.'));
+ let t=await texts();assert.ok(t.includes('5h: 71% · volta em 40min'),t.join('|'));assert.ok(t.includes('Lido há 20min · aguardando'));
  // limite que já voltou não é mostrado
  clock=t0+90*60000;await ticks.at(-1)();assert.equal(await chip(),'Semana: ~10% usado');
  // chegou a leitura nova
  $.session.usage=async()=>({context:{percent:6},rateLimits:[{kind:'five_hour',percentUsed:3,resetsAt:iso(400)}]});
- clock=t0+91*60000;await ticks.at(-1)();assert.equal(await chip(),'5h: 3% usado');assert.equal((await texts()).some(x=>x.startsWith('Última leitura')),false);
+ clock=t0+91*60000;await ticks.at(-1)();assert.equal(await chip(),'5h: 3% usado');assert.equal((await texts()).some(x=>x.startsWith('Lido há')),false);
 });

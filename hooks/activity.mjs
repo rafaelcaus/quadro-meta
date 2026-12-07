@@ -9,12 +9,12 @@ export function restoreActivity(v){return {skills:Array.isArray(v?.skills)?v.ski
 export function addSkill(a,name){const k=clean(name);if(!k)return false;openRequest(a);const x=a.skills.find(v=>v.name===k);if(x){x.n++;x.r=a.req}else if(a.skills.length<50)a.skills.push({name:k,n:1,r:a.req});else return false;return true}
 export function addAgent(a,id,name){if(typeof id!=='string'||!id)return false;a.agents.push({id,name:clean(name)||'Subagente',state:'em execução'});if(a.agents.length>50)a.agents.shift();return true}
 export function endAgent(a,id,aborted){const x=a.agents.find(v=>v.id===id);if(!x)return false;x.state=aborted?'interrompido':'encerrado';return true}
-const LIMITS={five_hour:'5 horas',seven_day:'Semana'}
+const LIMITS={five_hour:'5h',seven_day:'Semana'}
 const limitsOf=u=>(Array.isArray(u?.rateLimits)?u.rateLimits:[]).filter(v=>num(v?.percentUsed)!==null).slice(0,4)
 const nameOf=v=>LIMITS[v.kind]||'Limite '+(clean(v.kind,40)||'do plano')
 // Quanto falta para o limite voltar; contado em duração para não depender de fuso.
-const span=min=>{const h=Math.floor(min/60);return h>=24?`${Math.floor(h/24)} ${h>=48?'dias':'dia'} ${h%24}h`:h?`${h}h ${min%60}min`:`${min}min`}
+const span=min=>{const h=Math.floor(min/60);return h>=24?`${Math.floor(h/24)}d ${h%24}h`:h?`${h}h${String(min%60).padStart(2,'0')}`:`${min}min`}
 function left(iso,now){const min=Math.round((Date.parse(iso)-now)/60000);return min>0?` · volta em ${span(min)}`:''}
-export function usageItems(u,now){const out=[];const ctx=num(u?.context?.percent);out.push(ctx===null?{label:'Memória da conversa: não informada'}:{label:`Memória: ${Math.round(ctx)}% usada`,pct:ctx});const limits=limitsOf(u);for(const v of limits)out.push({label:`${nameOf(v)}: ${Math.round(v.percentUsed)}% usado${left(v.resetsAt,now)}`,pct:v.percentUsed});if(!limits.length)out.push({label:'Limites do plano: chegam na primeira resposta do Claude'});else if(num(u?.readAt)!==null)out.push({label:`Última leitura há ${span(Math.max(1,Math.round((now-u.readAt)/60000)))}; atualiza quando o Claude responder.`});return out}
+export function usageItems(u,now){const out=[];const ctx=num(u?.context?.percent);out.push(ctx===null?{label:'Memória: não informada'}:{label:`Memória: ${Math.round(ctx)}%`,pct:ctx});const limits=limitsOf(u);for(const v of limits)out.push({label:`${nameOf(v)}: ${Math.round(v.percentUsed)}%${left(v.resetsAt,now)}`,pct:v.percentUsed});if(!limits.length)out.push({label:'Limites: na 1ª resposta'});else if(num(u?.readAt)!==null)out.push({label:`Lido há ${span(Math.max(1,Math.round((now-u.readAt)/60000)))} · aguardando`});return out}
 // Botão do card: o limite mais perto do fim; sem limites, a memória da conversa.
-export function usageHeadline(u){const top=limitsOf(u).sort((x,y)=>y.percentUsed-x.percentUsed)[0];if(top)return `${top.kind==='five_hour'?'5h':nameOf(top)}: ${num(u?.readAt)!==null?'~':''}${Math.round(top.percentUsed)}% usado`;const ctx=num(u?.context?.percent);return ctx===null?'Consumo –':`Memória: ${Math.round(ctx)}% usada`}
+export function usageHeadline(u){const top=limitsOf(u).sort((x,y)=>y.percentUsed-x.percentUsed)[0];if(top)return `${nameOf(top)}: ${num(u?.readAt)!==null?'~':''}${Math.round(top.percentUsed)}% usado`;const ctx=num(u?.context?.percent);return ctx===null?'Consumo –':`Memória: ${Math.round(ctx)}% usada`}

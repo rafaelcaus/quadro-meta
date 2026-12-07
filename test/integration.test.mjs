@@ -124,7 +124,7 @@ test('bloqueada: tempo parado, botão Retomar pede para continuar sem virar auto
 
 test('layout: meta na linha do selo, contadores, sim visível e campo de várias linhas',async()=>{
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
- let d=await draw();const head=d.children[0];assert.ok(find(head,x=>x.type==='Text'&&x.children[0]==='Meta: '));
+ let d=await draw();const head=d.children[0];assert.ok(find(head,x=>x.type==='Text'&&/^(Meta|Plano): $/.test(String(x.children[0]))));
  for(const [k,rx] of [['meta-tarefas',/Tarefas \d+\/\d+/],['meta-skills',/Skills \d+/],['meta-agentes',/Agentes \d+/],['meta-consumo',/^(5h|Semana|Memória): \d+% usad[oa]$|^Consumo –$/]])assert.match(find(d,x=>x.key===k).label,rx);
  assert.equal(find(head,x=>x.type==='Button'),null);
  await find(d,x=>x.key==='meta-delete').onPress();d=await draw();assert.equal(find(d,x=>x.key==='meta-delete-yes').label,'✔ Sim');await find(d,x=>x.key==='meta-delete-no').onPress();
@@ -517,4 +517,95 @@ test('revisão 2: mensagem com itens para conferir leva os números; meta conclu
  const saved=storage.get('session:rev2-c');saved.goal.status='concluida';saved.goal.endedAt=clock;
  $.session.id=async()=>'rev2-d';storage.set('session:rev2-d',saved);await run('session.start');
  assert.ok(find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.type==='Text'&&x.children.some(z=>String(z).startsWith('Para você conferir (1)'))));
+});
+
+test('meta fixa: texto não muda, pedido paralelo recebe orientação própria e a concluída não reabre',async()=>{
+ $.session.id=async()=>'fixa';await run('session.start');
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const head=async()=>{let v=null;const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&/^(Meta|Plano): $/.test(String(n.children[0])))v=n.children.join('');(n.children||[]).forEach(walk)};walk(await draw());return v};
+ await run('command.run',{command:'goal',args:'entregar o relatório'},{command:'goal'},async()=>({}));
+ await plano({acao:'planejar',titulo:'Relatório',criterios:['pronto'],tarefas:[{titulo:'escrever',aceite:'a'}]});
+ assert.equal(await head(),'Meta: Relatório');
+ await plano({acao:'adicionar',titulo:'Outra coisa',criterios:['novo'],tarefas:[{titulo:'revisar',aceite:'a'}]});
+ let g=goalOf('fixa');assert.equal(g.title,'Relatório');assert.deepEqual(g.criteria,['pronto']);assert.equal(g.tasks.length,2);
+ assert.match((await plano({acao:'adicionar',titulo:'Trocar'})).result,/meta é fixa/);
+ const ctx=(await talk('quanto é 7 x 8?')).context.at(-1);assert.match(ctx,/^META FIXA em andamento: "Relatório"/);assert.match(ctx,/sem registrar no quadro/);
+ await plano({acao:'atualizar',atualizacoes:[1,2].map(id=>({id,estado:'concluida',evidencia:'e'}))});
+ await plano({acao:'validar',evidencia:'provado'});
+ assert.equal(goalOf('fixa').status,'revisao');
+ assert.equal(goalOf('fixa').title,'Relatório');
+});
+
+test('meta fixa: concluída não é reaberta por tarefa nova; plano comum aparece como Plano',async()=>{
+ $.session.id=async()=>'fixa-2';await run('session.start');
+ const {apply,newNative,initial}=await import('../hooks/core.mjs');
+ let s=newNative(initial(),1);s=apply(s,{acao:'planejar',titulo:'X',criterios:['ok'],tarefas:[{titulo:'a',aceite:'a'}]},2).state;s.goal.status='concluida';s.goal.endedAt=3;
+ assert.equal(apply(s,{acao:'adicionar',tarefas:[{titulo:'b',aceite:'a'}]},4).ok,false);
+ const next=apply(s,{acao:'planejar',titulo:'Y',criterios:['ok'],tarefas:[{titulo:'b',aceite:'a'}]},4);assert.equal(next.state.goal.source,'auto');assert.equal(next.state.history.at(-1).title,'X');
+ await planOne('Comum');
+ const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));
+ assert.ok(out.includes('Plano: Comum'),out.join('|'));
+});
+
+const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));return out};
+const end=(extra={})=>run('turn.complete',{turnId:'t',reason:'answer',isAborted:false,...extra},null,async()=>({text:''}));
+
+test('tempo conta só enquanto há resposta; rodadas e tokens somam',async()=>{
+ $.session.id=async()=>'tempo';clock=10000;await run('session.start');
+ await run('turn.start',{turnId:'t'});await planOne('Tempo');
+ clock=40000;await end({usage:{input_tokens:1000,output_tokens:500,cache_creation_input_tokens:500,cache_read_input_tokens:9000}});
+ clock=999000;assert.ok((await lines()).includes('00:00:30'),(await lines()).join('|'));
+ await run('turn.start',{turnId:'t'});clock=1009000;await end({usage:{input_tokens:100,output_tokens:100}});
+ const g=goalOf('tempo');assert.equal(g.turns,2);assert.equal(g.tokens,2200);assert.equal(g.workedMs,40000);
+ await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-consumo').onPress();
+ assert.ok((await lines()).includes('Neste plano: 2 rodadas · 2 mil tokens'),(await lines()).join('|'));
+});
+
+test('parar pela mão pausa a meta do /goal, não o plano comum; erro aparece no quadro',async()=>{
+ $.session.id=async()=>'parar';await run('session.start');
+ await run('turn.start',{turnId:'t'});await planOne('Comum');await end({reason:'aborted',isAborted:true});
+ assert.equal(!!goalOf('parar').paused,false);
+ await run('turn.start',{turnId:'t'});await end({reason:'error'});
+ assert.ok((await lines()).includes('Parou por um erro na última resposta.'));
+ await run('turn.start',{turnId:'t'});assert.equal(goalOf('parar').stopNote,undefined);
+ $.session.id=async()=>'parar-2';await run('session.start');
+ await run('command.run',{command:'goal',args:'meta fixa'},{command:'goal'},async()=>({}));
+ await run('turn.start',{turnId:'t'});await plano({acao:'planejar',titulo:'Fixa',criterios:['ok'],tarefas:[{titulo:'a',aceite:'a'}]});
+ await end({reason:'aborted',isAborted:true});
+ assert.equal(goalOf('parar-2').paused,true);
+});
+
+test('concluir exige prova de cada critério',async()=>{
+ $.session.id=async()=>'provas';await run('session.start');
+ await plano({acao:'planejar',titulo:'P',criterios:['abre','salva'],tarefas:[{titulo:'a',aceite:'a'}]});
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'}]});
+ assert.match((await plano({acao:'validar',evidencia:'tudo certo'})).result,/1\) abre; 2\) salva/);
+ assert.match((await plano({acao:'validar',evidencia:'x',provas:['abriu']})).result,/Falta a prova/);
+ await plano({acao:'validar',evidencia:'tudo certo',provas:['abriu na tela','arquivo salvo']});
+ assert.deepEqual(goalOf('provas').validation.proofs,['abriu na tela','arquivo salvo']);assert.equal(goalOf('provas').status,'concluida');
+});
+
+test('agente em segundo plano aparece no selo em vez de AGUARDANDO',async()=>{
+ $.session.id=async()=>'agente';await run('session.start');await planOne('Com agente');
+ await run('agent.spawn',{subagentType:'general-purpose',description:'rev'},null,async()=>({agentId:'ag-1'}));
+ assert.ok((await lines()).some(x=>x.endsWith('AGENTE TRABALHANDO')),(await lines()).join('|'));
+ await run('turn.complete',{agentId:'ag-1',isAborted:false,reason:'answer'},null,async()=>({text:''}));
+ assert.ok((await lines()).some(x=>x.endsWith('AGUARDANDO')),(await lines()).join('|'));
+});
+
+test('revisão 4: editar o objetivo do /goal refaz critérios e plano',async()=>{
+ $.session.id=async()=>'editar';await run('session.start');el.Input=p=>({type:'Input',...p});$.clock.after=()=>{};
+ await run('command.run',{command:'goal',args:'fazer A'},{command:'goal'},async()=>({}));
+ await plano({acao:'planejar',titulo:'A',criterios:['A pronto'],tarefas:[{titulo:'a',aceite:'a'}]});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ await find(await draw(),x=>x.key==='meta-edit').onPress();const form=await draw();await find(form,x=>x.key==='meta-input').onSubmit('fazer B');
+ let g=goalOf('editar');assert.equal(g.status,'planejando');assert.deepEqual(g.criteria,[]);assert.equal(g.tasks[0].status,'dispensada');
+ await plano({acao:'planejar',titulo:'B',criterios:['B pronto'],tarefas:[{titulo:'b',aceite:'a'}]});
+ g=goalOf('editar');assert.equal(g.source,'native');assert.deepEqual(g.criteria,['B pronto']);
+});
+
+test('revisão 4: meta aberta da versão anterior mantém o tempo; bloqueada não conta durante outro assunto',async()=>{
+ const {account,elapsed}=await import('../hooks/core.mjs');
+ const old={status:'ativa',startedAt:1000,endedAt:null,working:false};account(old,61000);assert.equal(elapsed(old,999999),'00:01:00');
+ const held={status:'ativa',startedAt:0,endedAt:null,working:true,workedMs:5000,runningSince:null,held:{}};account(held,100000);assert.equal(held.runningSince,null);
 });

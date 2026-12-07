@@ -11,9 +11,12 @@
 | Recurso | Para que serve |
 |---|---|
 | Meta e plano | O Claude escreve o objetivo, os critérios de aceite e as tarefas |
-| Uma meta por projeto | Aprovações, mudanças e próximos passos entram na mesma meta, para acompanhar a evolução desde o início |
+| Meta (fixa) | A do `/goal`: o app continua sozinho até cumprir. O texto não muda sozinho e pedido paralelo não entra nela |
+| Plano | Sem meta, o quadro anota o trabalho e os próximos passos entram no mesmo plano. Não continua sozinho |
 | Barra de progresso | O andamento do pedido atual; o botão **Tarefas** mostra o total da meta |
-| Cronômetro | Tempo de trabalho; para quando a meta está pausada, bloqueada ou concluída |
+| Cronômetro | Conta só o tempo em que há resposta em andamento |
+| Rodadas e tokens | Quanto foi gasto com a meta ativa, incluindo pedidos paralelos feitos nesse período |
+| Prova para concluir | Cada critério de aceite precisa da sua prova |
 | Roda girando | Mostra que a meta está em andamento |
 | "Precisa de você" | Quando o Claude depende de uma resposta, o quadro avisa o que falta |
 | Botões | Pausar, retomar, ver o plano, editar e excluir |
@@ -38,6 +41,7 @@
 |---|---|---|
 | PLANEJANDO | azul | o Claude está montando o plano |
 | TRABALHANDO | verde | executando |
+| AGENTE TRABALHANDO | azul | um agente em segundo plano ainda não terminou |
 | AGUARDANDO | cinza | esperando a próxima mensagem |
 | PARA CONFERIR | amarelo | há algo pronto esperando você olhar |
 | EM VALIDAÇÃO | roxo | tarefas feitas, conferindo as provas |
@@ -66,6 +70,10 @@
 **Meta bloqueada:** quando você responde, o quadro libera na hora. Se a mensagem for de outro assunto, o bloqueio volta ao fim da resposta.
 
 **Meta pausada por você:** só o botão Retomar religa. Enquanto isso o Claude atende seus pedidos normalmente, sem mexer na meta.
+
+**Parar a resposta** de uma meta do `/goal` também a pausa. **Erro ou limite de uso** aparecem escritos no quadro.
+
+**Pedido no meio da meta:** o Claude atende e o app volta para a meta. Para incluir algo nela, diga "inclui na meta" ou use Editar (editar o texto refaz os critérios e o plano).
 
 ## Instalar
 
@@ -135,6 +143,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.13** — Meta fixa que não mistura pedidos paralelos, cronômetro só do tempo de trabalho, rodadas e tokens, parar pausa a meta, erro e limite no quadro, prova por critério e selo de agente trabalhando.
 - **1.0.12** — Itens prontos para você conferir, concluídas em grupos fechados com data e hora, barra do pedido atual, meta só para trabalho com 3 passos ou mais, instrução mais curta e opção Estilo de resposta (desligada).
 - **1.0.11** — Correções de uma revisão: a pendência não se perde, consumo antigo não passa por atual e skills não se misturam depois de fechar o app.
 - **1.0.10** — As tarefas concluídas aparecem agrupadas por pedido, o mais recente em cima.

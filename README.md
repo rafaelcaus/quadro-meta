@@ -46,6 +46,10 @@
 
 **Lista de skills:** o quadro separa as usadas **neste pedido** das usadas **antes** na mesma conversa.
 
+**Lista de tarefas:** as em aberto ficam em cima e as concluídas embaixo.
+
+**Consumo:** mostra quanto já foi **usado**. O botão traz o limite mais perto do fim; o painel mostra todos e em quanto tempo voltam.
+
 ## Botões
 
 | Botão | O que faz |
@@ -124,6 +128,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.6** — Consumo mostra quanto já foi usado, o limite mais perto do fim e o tempo para voltar, atualizando durante o trabalho; tarefas em aberto ficam em cima.
 - **1.0.5** — A lista de skills separa as usadas neste pedido das usadas antes.
 - **1.0.4** — Responder a uma meta bloqueada libera o quadro na hora; com a meta pausada, o Claude atende o pedido sem retomar nem alterar a meta.
 - **1.0.3** — Todo pedido de trabalho ganha uma meta no quadro quando não há outra em andamento, mesmo sem você pedir.

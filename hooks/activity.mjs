@@ -10,4 +10,10 @@ export function addSkill(a,name){const k=clean(name);if(!k)return false;openRequ
 export function addAgent(a,id,name){if(typeof id!=='string'||!id)return false;a.agents.push({id,name:clean(name)||'Subagente',state:'em execução'});if(a.agents.length>50)a.agents.shift();return true}
 export function endAgent(a,id,aborted){const x=a.agents.find(v=>v.id===id);if(!x)return false;x.state=aborted?'interrompido':'encerrado';return true}
 const LIMITS={five_hour:'5 horas',seven_day:'Semana'}
-export function usageItems(u){const out=[];const ctx=num(u?.context?.percent);out.push(ctx===null?{label:'Memória da conversa: não informada'}:{label:`Memória: ${Math.round(ctx)}%`,pct:ctx});const limits=(Array.isArray(u?.rateLimits)?u.rateLimits:[]).filter(v=>num(v?.percentUsed)!==null).slice(0,4);for(const v of limits)out.push({label:`${LIMITS[v.kind]||'Limite '+(clean(v.kind,40)||'do plano')}: ${Math.round(v.percentUsed)}%`,pct:v.percentUsed});if(!limits.length)out.push({label:'Limites do plano: não informados'});return out}
+const limitsOf=u=>(Array.isArray(u?.rateLimits)?u.rateLimits:[]).filter(v=>num(v?.percentUsed)!==null).slice(0,4)
+const nameOf=v=>LIMITS[v.kind]||'Limite '+(clean(v.kind,40)||'do plano')
+// Quanto falta para o limite voltar; contado em duração para não depender de fuso.
+function left(iso,now){const min=Math.round((Date.parse(iso)-now)/60000);if(!(min>0))return '';const h=Math.floor(min/60);const txt=h>=24?`${Math.floor(h/24)} ${h>=48?'dias':'dia'} ${h%24}h`:h?`${h}h ${min%60}min`:`${min}min`;return ` · volta em ${txt}`}
+export function usageItems(u,now){const out=[];const ctx=num(u?.context?.percent);out.push(ctx===null?{label:'Memória da conversa: não informada'}:{label:`Memória: ${Math.round(ctx)}% usada`,pct:ctx});const limits=limitsOf(u);for(const v of limits)out.push({label:`${nameOf(v)}: ${Math.round(v.percentUsed)}% usado${left(v.resetsAt,now)}`,pct:v.percentUsed});if(!limits.length)out.push({label:'Limites do plano: não informados'});return out}
+// Botão do card: o limite mais perto do fim; sem limites, a memória da conversa.
+export function usageHeadline(u){const top=limitsOf(u).sort((x,y)=>y.percentUsed-x.percentUsed)[0];if(top)return `${top.kind==='five_hour'?'5h':nameOf(top)}: ${Math.round(top.percentUsed)}% usado`;const ctx=num(u?.context?.percent);return ctx===null?'Consumo –':`Memória: ${Math.round(ctx)}% usada`}

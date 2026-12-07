@@ -125,7 +125,7 @@ test('bloqueada: tempo parado, botão Retomar pede para continuar sem virar auto
 test('layout: meta na linha do selo, contadores, sim visível e campo de várias linhas',async()=>{
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  let d=await draw();const head=d.children[0];assert.ok(find(head,x=>x.type==='Text'&&x.children[0]==='Meta: '));
- for(const [k,rx] of [['meta-tarefas',/Tarefas \d+\/\d+/],['meta-skills',/Skills \d+/],['meta-agentes',/Agentes \d+/],['meta-consumo',/Consumo (\d+%|–)/]])assert.match(find(d,x=>x.key===k).label,rx);
+ for(const [k,rx] of [['meta-tarefas',/Tarefas \d+\/\d+/],['meta-skills',/Skills \d+/],['meta-agentes',/Agentes \d+/],['meta-consumo',/^(5h|Semana|Memória): \d+% usad[oa]$|^Consumo –$/]])assert.match(find(d,x=>x.key===k).label,rx);
  assert.equal(find(head,x=>x.type==='Button'),null);
  await find(d,x=>x.key==='meta-delete').onPress();d=await draw();assert.equal(find(d,x=>x.key==='meta-delete-yes').label,'✔ Sim');await find(d,x=>x.key==='meta-delete-no').onPress();
  await find(await draw(),x=>x.key==='meta-edit').onPress();d=await draw();assert.equal(find(d,x=>x.key==='meta-input').rows,4);await find(d,x=>x.key==='meta-edit').onPress();
@@ -340,4 +340,34 @@ test('skills: separa as deste pedido das usadas antes',async()=>{
  // skill de subagente ou turno de subagente não abre pedido novo
  await run('turn.start',{agentId:'a'});await run('turn.complete',{agentId:'a'});
  assert.equal((await lines())[1],'✦ repetida (2x)');
+});
+
+test('consumo: diz que é usado, mostra o limite mais perto do fim e atualiza durante o trabalho',async()=>{
+ $.session.id=async()=>'conversa-consumo';
+ let five=68, week=9;const t0=5000000;
+ $.session.usage=async()=>({context:{percent:20},rateLimits:[{kind:'five_hour',percentUsed:five,resetsAt:new Date(t0+72*60000).toISOString()},{kind:'seven_day',percentUsed:week,resetsAt:new Date(t0+(2*24+5)*3600000).toISOString()}]});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const chip=async()=>find(await draw(),x=>x.key==='meta-consumo').label;
+ const has=async v=>!!find(await draw(),x=>x.type==='Text'&&x.children.includes(v));
+ clock=t0;await run('session.start');
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Consumo',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
+ assert.equal(await chip(),'5h: 68% usado');
+ await find(await draw(),x=>x.key==='meta-consumo').onPress();
+ assert.ok(await has('Memória: 20% usada'));assert.ok(await has('5 horas: 68% usado · volta em 1h 12min'));assert.ok(await has('Semana: 9% usado · volta em 2 dias 5h'));
+ // durante o trabalho, sem fim de resposta, o relógio relê o consumo
+ five=69.4;clock=t0+15000;await ticks.at(-1)();assert.equal(await chip(),'5h: 69% usado');
+ week=90;clock=t0+30000;await ticks.at(-1)();assert.equal(await chip(),'Semana: 90% usado');
+ $.session.usage=async()=>({context:{percent:20},rateLimits:[]});clock=t0+45000;await ticks.at(-1)();assert.equal(await chip(),'Memória: 20% usada');
+});
+
+test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
+ $.session.id=async()=>'conversa-ordem';
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/^(Em aberto|Concluídas|[✓▶!○–] )/.test(x)&&!x.startsWith('! BLOQUEADA'))};
+ await run('session.start');
+ await call({acao:'planejar',titulo:'Ordem',criterios:['ok'],tarefas:['um','dois','tres','quatro','cinco'].map(titulo=>({titulo,aceite:'a'}))});
+ await call({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:3,estado:'dispensada',evidencia:'e'},{id:4,estado:'executando'}]});
+ await find(await draw(),x=>x.key==='meta-tarefas').onPress();
+ assert.deepEqual(await lines(),['Em aberto','▶  quatro','○  dois','○  cinco','Concluídas','✓  um','–  tres']);
 });

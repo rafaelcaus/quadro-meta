@@ -46,7 +46,7 @@
 
 **Lista de skills:** o quadro separa as usadas **neste pedido** das usadas **antes** na mesma conversa.
 
-**Lista de tarefas:** as em aberto ficam em cima e as concluídas embaixo.
+**Lista de tarefas:** as em aberto ficam em cima e as concluídas embaixo. As concluídas aparecem agrupadas por pedido, o mais recente em cima.
 
 **Consumo:** mostra quanto já foi **usado**. O botão traz o limite mais perto do fim; o painel mostra todos e em quanto tempo voltam. Logo ao abrir o app aparece a última leitura, marcada com `~`, até o Claude responder.
 
@@ -128,6 +128,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.10** — As tarefas concluídas aparecem agrupadas por pedido, o mais recente em cima.
 - **1.0.9** — Consumo em uma linha só, com letra menor e coluna mais larga.
 - **1.0.8** — Ao abrir o app, os limites já aparecem pela última leitura, marcada com ~, até a primeira resposta.
 - **1.0.7** — Imagens da página atualizadas com a lista de tarefas, as skills e o consumo novos.

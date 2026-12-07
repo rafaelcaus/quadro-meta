@@ -395,3 +395,17 @@ test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, 
  $.session.usage=async()=>({context:{percent:6},rateLimits:[{kind:'five_hour',percentUsed:3,resetsAt:iso(400)}]});
  clock=t0+91*60000;await ticks.at(-1)();assert.equal(await chip(),'5h: 3% usado');assert.equal((await texts()).some(x=>x.startsWith('Lido há')),false);
 });
+
+test('concluídas agrupadas por pedido, o mais recente em cima',async()=>{
+ $.session.id=async()=>'conversa-grupos';
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());const i=out.indexOf('Concluídas');return out.slice(i)};
+ await run('session.start');
+ const t=(titulo,etapa)=>({titulo,aceite:'a',...(etapa?{etapa}:{})});
+ await call({acao:'planejar',titulo:'Grupos',criterios:['ok'],tarefas:[t('um','Publicar'),t('dois','Publicar'),t('solta'),t('tres','Consumo')]});
+ await call({acao:'adicionar',tarefas:[t('quatro','Publicar'),t('aberta','Consumo')]});
+ await call({acao:'atualizar',atualizacoes:[1,2,3,4,5].map(id=>({id,estado:'concluida',evidencia:'e'}))});
+ await find(await draw(),x=>x.key==='meta-tarefas').onPress();
+ assert.deepEqual((await lines()).slice(0,8),['Concluídas','▸ Publicar (3)','✓  um','✓  dois','✓  quatro','▸ Consumo (1)','✓  tres','▸ Outras (1)']);
+});

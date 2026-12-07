@@ -82,7 +82,7 @@ Depois reabra o app.
 ## Como usar
 
 - **Meta que o Claude persegue até cumprir:** escreva `crie uma meta: arrumar a página de contato e testar` (ou use `/goal`).
-- **Pedido com várias etapas:** peça normalmente; o Claude registra o plano no quadro.
+- **Qualquer pedido de trabalho:** peça normalmente. Se não houver uma meta em andamento, o Claude cria uma, mesmo para um passo só. Perguntas e conversa ficam sem meta.
 - `/meta` abre o plano. `/meta ocultar` e `/meta exibir` escondem e mostram o quadro. `/meta auto-off` desliga as instruções automáticas só nesta conversa.
 
 ### Desligar as instruções automáticas
@@ -118,6 +118,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.3** — Todo pedido de trabalho ganha uma meta no quadro quando não há outra em andamento, mesmo sem você pedir.
 - **1.0.2** — As tarefas passam a ser marcadas no quadro durante o trabalho: o mod lembra o Claude quando algo anda e o quadro não muda.
 - **1.0.1** — Uma meta por projeto: a mesma meta cresce e muda com o plano, em vez de começar outra a cada aprovação.
 - **1.0.0** — primeira versão pública.

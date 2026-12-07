@@ -260,3 +260,23 @@ test('quadro parado: lembra de marcar quando o trabalho anda e a tarefa não mud
  await plan({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:2,estado:'concluida',evidencia:'e'}]});
  assert.equal((await call({tool:'TaskUpdate',status:'completed'})).context,undefined);
 });
+
+test('todo pedido ganha meta: sem meta, a primeira ação do pedido cobra o plano uma vez',async()=>{
+ $.session.id=async()=>'conversa-sem-meta';
+ const call=x=>run('tool.call',x,null,async()=>({result:'ok'}));
+ const asked=await run('prompt.submit',{text:'resolva isso no meu codex',origin:{kind:'sdk'}});
+ assert.match(asked.context.at(-1),/TODO PEDIDO DE TRABALHO/);
+ await run('turn.start');
+ assert.equal((await call({tool:'ToolSearch'})).context,undefined);
+ assert.equal((await call({tool:'Bash',agentId:'sub'})).context,undefined);
+ assert.match((await call({tool:'Bash'})).context[0],/SEM META.*acao=planejar/);
+ assert.equal((await call({tool:'Bash'})).context,undefined);
+ await run('turn.start');assert.match((await call({tool:'Read'})).context[0],/SEM META/);
+ await run('turn.start');
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Codex',criterios:['abre'],tarefas:[{titulo:'Corrigir',aceite:'abre'}]});
+ assert.equal((await call({tool:'Bash'})).context,undefined);
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'}]});
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'validar',evidencia:'e'});
+ assert.equal((await call({tool:'Bash'})).context,undefined);
+ await run('turn.start');assert.match((await call({tool:'Bash'})).context[0],/SEM META/);
+});

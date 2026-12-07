@@ -1,6 +1,6 @@
 {
   "name": "quadro-meta",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Quadro da meta acima da caixa de mensagem: plano, progresso, tempo, tarefas, skills, agentes e consumo. Em português.",
   "author": {
     "name": "rafaelcaus",
@@ -9,7 +9,13 @@
   "homepage": "https://github.com/rafaelcaus/quadro-meta",
   "repository": "https://github.com/rafaelcaus/quadro-meta",
   "license": "Apache-2.0",
-  "keywords": ["goal", "meta", "plano", "progresso", "portugues"],
+  "keywords": [
+    "goal",
+    "meta",
+    "plano",
+    "progresso",
+    "portugues"
+  ],
   "engines": {
     "claude-code": ">=2.1.335"
   },

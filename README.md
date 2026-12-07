@@ -11,6 +11,7 @@
 | Recurso | Para que serve |
 |---|---|
 | Meta e plano | O Claude escreve o objetivo, os critérios de aceite e as tarefas |
+| Uma meta por projeto | Aprovações, mudanças e próximos passos entram na mesma meta, para acompanhar a evolução desde o início |
 | Barra de progresso | Quantas tarefas foram concluídas |
 | Cronômetro | Tempo de trabalho; para quando a meta está pausada, bloqueada ou concluída |
 | Roda girando | Mostra que a meta está em andamento |
@@ -117,6 +118,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.1** — Uma meta por projeto: a mesma meta cresce e muda com o plano, em vez de começar outra a cada aprovação.
 - **1.0.0** — primeira versão pública.
 
 ## Autoria e licença

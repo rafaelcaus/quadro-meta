@@ -78,8 +78,15 @@ export function apply(state,input,now,{working=true}={}) {
       else {archive(s);g={id:String(now),source:'auto',title,criteria,tasks:[],nextId:1,status:'ativa',startedAt:now,endedAt:null,working,validation:null,nativeCheck:null};s.goal=g}
       append(g,input.tarefas)
     } else {
+      // Uma meta por projeto: tarefa nova numa meta concluída reabre a mesma meta, sem contar o tempo parado.
+      if(action==='adicionar'&&g?.status==='concluida'&&Array.isArray(input.tarefas)&&input.tarefas.length) {g.startedAt+=Math.max(0,now-(g.endedAt??now));Object.assign(g,{endedAt:null,source:'auto',status:'ativa',working,validation:null,nativeCheck:null,blocked:null,paused:false})}
       if(!g||terminal(g)||g.status==='planejando')throw Error('Não existe plano em andamento. Use planejar quando houver uma nova meta.')
-      if(action==='adicionar') {append(g,input.tarefas);g.validation=null;g.status='ativa'}
+      if(action==='adicionar') {
+        const title=clean(input.titulo,160),criteria=Array.isArray(input.criterios)?input.criterios.map(x=>clean(x,300)).filter(Boolean).slice(0,20):[]
+        if(input.tarefas?.length||(!title&&!criteria.length))append(g,input.tarefas)
+        if(title)g.title=title;if(criteria.length)g.criteria=criteria
+        g.validation=null;g.status='ativa'
+      }
       else if(action==='atualizar') {
         const changes=input.atualizacoes;
         if(!Array.isArray(changes)||!changes.length||changes.length>100)throw Error('Informe as atualizações das tarefas.')
@@ -102,7 +109,7 @@ export function apply(state,input,now,{working=true}={}) {
       } else throw Error('Ação desconhecida.')
     }
     const p=progress(s.goal)
-    const ids=(action==='planejar'||action==='adicionar')?` | IDs novos: ${s.goal.tasks.slice(-input.tarefas.length).map(t=>`#${t.id} ${t.title}`).join('; ')}`:''
+    const ids=(action==='planejar'||action==='adicionar')&&input.tarefas?.length?` | IDs novos: ${s.goal.tasks.slice(-input.tarefas.length).map(t=>`#${t.id} ${t.title}`).join('; ')}`:''
     return {ok:true,state:s,message:`${s.goal.title} | ${statusLabel(s.goal)} | ${p.done}/${p.total} tarefas${ids}`}
   } catch(e) {return fail(e.message)}
 }

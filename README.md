@@ -128,6 +128,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.7** — Imagens da página atualizadas com a lista de tarefas, as skills e o consumo novos.
 - **1.0.6** — Consumo mostra quanto já foi usado, o limite mais perto do fim e o tempo para voltar, atualizando durante o trabalho; tarefas em aberto ficam em cima.
 - **1.0.5** — A lista de skills separa as usadas neste pedido das usadas antes.
 - **1.0.4** — Responder a uma meta bloqueada libera o quadro na hora; com a meta pausada, o Claude atende o pedido sem retomar nem alterar a meta.

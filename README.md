@@ -4,7 +4,7 @@
 
 ![Quadro com a meta em andamento](docs/quadro-trabalhando.svg)
 
-> As imagens desta página são ilustrações com dados de exemplo. A aparência real segue o app.
+> As imagens desta página são ilustrações com dados de exemplo. A aparência real segue o app. O anel, a faixa por tarefa, o uso da conversa no topo, os cartões e a faixa clicável aparecem no app do computador; no terminal o formato é mais simples.
 
 ## O que ele faz
 
@@ -13,26 +13,26 @@
 | Meta e plano | O Claude escreve o objetivo, os critérios de aceite e as tarefas |
 | Meta (fixa) | A do `/goal`: o app continua sozinho até cumprir. O texto não muda sozinho e pedido paralelo não entra nela |
 | Plano | Sem meta, o quadro anota o trabalho e os próximos passos entram no mesmo plano. Não continua sozinho |
-| Barra de progresso | O andamento do pedido atual; o botão **Tarefas** mostra o total da meta |
+| Cabeçalho | Anel com o percentual e uma faixa com um trecho por tarefa, na ordem: concluída, para conferir, em execução, bloqueada, pendente |
 | Cronômetro | Conta só o tempo em que há resposta em andamento |
-| Rodadas e tokens | O total da meta no topo do quadro, com os agentes e os pedidos paralelos desse período |
-| Tokens por tarefa e por dia | Gasto aproximado de cada tarefa; hoje, os dias anteriores e a soma de 7 dias |
-| Projeção de limite | Estimativa de quanto sobra em 5h e na semana e se, no ritmo atual, acaba antes de voltar |
+| Rodadas e tokens | O uso desta conversa no topo do quadro e o total do plano ou da meta nos detalhes |
+| Tokens por tarefa e por dia | Gasto aproximado de cada tarefa; hoje neste PC e hoje nesta conversa |
+| Limites de 5h e semana | Um cartão para cada um: quanto usou, quanto ainda pode e quanto dá para gastar por hora ou por dia |
 | Prova para concluir | Cada critério de aceite precisa da sua prova |
 | Roda girando | Mostra que a meta está em andamento |
 | "Precisa de você" | Quando o Claude depende de uma resposta, o quadro avisa o que falta |
-| Botões | Pausar, retomar, ver o plano, editar e excluir |
+| Botões | Pausar, retomar, ver o plano, editar e excluir; à direita Tarefas, Skills, Agentes e o consumo |
 | Tarefas | Lista completa; as concluídas em grupos fechados, com data e hora |
-| "Para você conferir" | O que está pronto e só falta você olhar, sem travar o resto |
+| "Para você conferir" | O que está pronto e só falta você olhar. Clique na faixa para ler a lista |
 | Estilo de resposta (opcional) | Avisos de skill e agente e fecho com Resultado e Pendências. Vem desligado |
-| Skills, agentes e consumo | O que foi usado nesta conversa e quanto da memória e do limite já foi |
+| Skills, agentes e consumo | Cada botão abre só os dados dele. O que abre (inclusive Tarefas e "para conferir") fecha sozinho em 15 segundos |
 | Ligação com o `/goal` | Peça "crie uma meta: …" e o `/goal` do app é ligado |
 
 ### Lista de tarefas
 ![Lista de tarefas aberta](docs/quadro-tarefas.svg)
 
-### Skills, agentes e consumo
-![Três colunas: skills, agentes e consumo](docs/quadro-paineis.svg)
+### Consumo
+![Cartões dos limites de 5 horas e da semana](docs/quadro-paineis.svg)
 
 ### Quando falta algo de você
 ![Meta bloqueada esperando o usuário](docs/quadro-precisa-de-voce.svg)
@@ -57,11 +57,11 @@
 
 **Lista de tarefas:** primeiro o que falta você conferir, depois as em aberto e por fim as concluídas. As concluídas ficam em grupos por pedido, todos fechados (toque no nome para abrir), com data e hora; o grupo concluído por último vem em cima. Tarefas concluídas antes da versão 1.0.12 ficam sem data.
 
-**Consumo:** mostra quanto já foi **usado**. O botão traz o limite mais perto do fim; o painel mostra todos e em quanto tempo voltam. Logo ao abrir o app aparece a última leitura, marcada com `~`, até o Claude responder.
+**Consumo:** o botão traz o limite mais perto do fim. No app do computador, o painel mostra dois cartões (5 horas e semana) com o percentual oficial da conta, quando volta, "Já usou", "Ainda pode" e "Pode gastar por hora" ou "por dia", e uma linha com os tokens de hoje. Nas outras telas, listas de texto. Logo ao abrir o app aparece a última leitura, marcada com `~` no botão, até o Claude responder.
 
-**Tokens:** são só os tokens **novos** (a releitura da conversa não entra), contados a partir da versão 1.0.14 e apenas nas conversas com o mod. Resposta interrompida ou com erro e tarefas internas do app podem ficar de fora, então o número fica um pouco abaixo do real. O valor de cada tarefa é aproximado.
+**Tokens:** são só os tokens **novos** (a releitura da conversa não entra), contados apenas nas conversas com o mod e a partir de quando ele começou a contar; o quadro mostra **desde** quando. Resposta interrompida ou com erro e tarefas internas do app podem ficar de fora. O valor de cada tarefa é aproximado.
 
-**Projeção:** é uma estimativa grosseira, não um dado oficial. Aparece depois que o limite sobe 3 pontos desde o começo da medição; o aviso de ritmo, depois de 10 minutos (5h) ou 3 horas (semana). Uso no celular, no site ou em outro computador faz a sobra parecer menor; várias conversas ao mesmo tempo podem fazê-la parecer maior.
+**Estimativa:** valores com `≈` não são dado oficial. O mod precisa medir pelo menos 3 pontos de uso para estimar; antes disso mostra o percentual. Quando a contagem cobre a janela inteira, "Já usou" é o que foi contado neste computador. Uso no celular, no site ou em outro computador entra no percentual, mas não nos tokens.
 
 ## Botões
 
@@ -126,7 +126,7 @@ O mod acrescenta um texto curto de orientação às suas mensagens e, quando o t
 - **Não executa programas** e não escreve nos arquivos do seu projeto.
 - **Lê o final do registro da própria conversa**, só para saber se o `/goal` foi cumprido.
 - **Acompanha cada resposta do modelo só para ler o gasto de tokens**: o texto passa sem alteração.
-- **Guarda no seu computador** a meta, o plano, o histórico das últimas metas, os nomes das skills e agentes usados e a contagem de tokens por dia (apagada depois de 8 dias). Há um filtro básico que oculta formatos comuns de chave; mesmo assim, não escreva segredos em metas.
+- **Guarda no seu computador** a meta, o plano, o histórico das últimas metas, os nomes das skills e agentes usados, a contagem de tokens por dia e por hora (apagada depois de cerca de 8 dias) e um total por conversa com a data em que começou (esse não é apagado sozinho). Há um filtro básico que oculta formatos comuns de chave; mesmo assim, não escreva segredos em metas.
 - **Pode agir na conversa**: ao clicar nos botões, envia uma mensagem em seu nome, liga ou desliga o `/goal` e interrompe a resposta em andamento.
 - Mods rodam dentro do seu Claude Code. Antes de instalar qualquer um (este também), vale ler o código: está em [`hooks/`](hooks/).
 
@@ -150,6 +150,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.15** — Cabeçalho novo com anel e faixa por tarefa, cartões dos limites de 5h e semana, uso desta conversa no topo, detalhes que fecham sozinhos, faixa "para conferir" clicável e correção do percentual que ficava parado. Guarda também a contagem por hora e um total por conversa.
 - **1.0.14** — Tokens por tarefa, por meta (com agentes) e por dia, total no topo do quadro e projeção aproximada dos limites de 5h e semana. Novo acesso só para ler o gasto de cada resposta.
 - **1.0.13** — Meta fixa que não mistura pedidos paralelos, cronômetro só do tempo de trabalho, rodadas e tokens, parar pausa a meta, erro e limite no quadro, prova por critério e selo de agente trabalhando.
 - **1.0.12** — Itens prontos para você conferir, concluídas em grupos fechados com data e hora, barra do pedido atual, meta só para trabalho com 3 passos ou mais, instrução mais curta e opção Estilo de resposta (desligada).

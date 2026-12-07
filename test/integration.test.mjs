@@ -5,7 +5,7 @@ import {register} from '../hooks/register.mjs'
 const handlers=[];register((name,filter,fn)=>handlers.push({name,filter:fn?filter:null,fn:fn||filter}));
 let clock=1000, opened=[], storage=new Map(), ticks=[], registered=[];
 const el={Box:p=>({type:'Box',...p}),Text:p=>({type:'Text',...p}),Button:p=>({type:'Button',...p})}
-let shared=null;const $={state:{set:async(ref,v)=>{assert.deepEqual(ref,{plugin:'quadro-meta',key:'snapshot'});shared=v}},clock:{now:async()=>clock,every:(n,f)=>ticks.push(f)},session:{id:async()=>'fake-conversation'},store:{get:async k=>storage.get(k),set:async(k,v)=>storage.set(k,v)},tool:{register:async x=>{registered.push(x.name);return {tool:'mcp__quadro-meta__'+x.name}}},command:{register:async x=>registered.push(x.name)},ui:{invalidate:()=>{},log:()=>{},toast:()=>{},resolve:()=>el,open:async x=>opened.push(x)}}
+let shared=null;const $={state:{set:async(ref,v)=>{assert.deepEqual(ref,{plugin:'quadro-meta',key:'snapshot'});shared=v}},clock:{now:async()=>clock,every:(n,f)=>ticks.push(f),after:()=>{}},session:{id:async()=>'fake-conversation'},store:{get:async k=>storage.get(k),set:async(k,v)=>storage.set(k,v)},tool:{register:async x=>{registered.push(x.name);return {tool:'mcp__quadro-meta__'+x.name}}},command:{register:async x=>registered.push(x.name)},ui:{invalidate:()=>{},log:()=>{},toast:()=>{},resolve:()=>el,open:async x=>opened.push(x)}}
 const handler=(name,filter)=>handlers.find(x=>x.name===name&&(filter||name!=='command.run'||x.filter)&&(!filter||Object.entries(filter).every(([k,v])=>x.filter?.[k]===v)))?.fn;
 const run=(name,e={},filter,next=async x=>x)=>handler(name,filter)($,e,next)
 const find=(tree,p)=>{if(!tree||typeof tree!=='object')return null;if(p(tree))return tree;for(const n of tree.children||[]){const r=find(n,p);if(r)return r}return null}
@@ -41,11 +41,11 @@ test('quadro: tarefas, skills, agentes e consumo abrem e fecham sem alterar resu
  const press=async k=>find(await draw(),x=>x.key==='meta-'+k).onPress();
  const has=async rx=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>rx.test(String(z))));
  assert.equal(await has(/Primeira/),false);
- const extras=[/diagnose/,/Explore — encerrado/,/34%/,/5h: 12%/];
+ const only={skills:[/diagnose/],agentes:[/Explore — encerrado/],consumo:[/34%/,/5h: 12%/]};
  await press('tarefas');assert.ok(await has(/Primeira/));assert.equal(await has(/diagnose/),false);
  await press('tarefas');assert.equal(await has(/Primeira/),false);
  for(const k of ['skills','agentes','consumo']){
-  await press(k);for(const rx of extras)assert.ok(await has(rx),k+' '+rx);assert.equal(await has(/Primeira/),false);assert.equal(await has(/negada/),false);
+  await press(k);for(const [name,list] of Object.entries(only))for(const rx of list)assert.equal(await has(rx),name===k,k+' '+rx);assert.equal(await has(/Primeira/),false);assert.equal(await has(/negada/),false);
   await press(k);assert.equal(await has(/diagnose/),false);
  }
  assert.equal(storage.get('activity:session:fake-conversation').skills[0].name,'diagnose');
@@ -137,12 +137,13 @@ test('tarefas ocupam a largura toda e aparecem completas',async()=>{
  const box=find(d,x=>x.type==='Box'&&x.width==='100%'&&x.children?.[0]?.children?.[0]==='Tarefas');assert.ok(box);
  assert.ok(box.children.slice(1).every(x=>x.wrap==='wrap'));
  const col=(v,n)=>find(v,x=>x.type==='Box'&&x.width===n[1]&&x.children?.[0]?.children?.[0]===n[0]);
- assert.ok(!col(d,['Consumo (usado)','40%']),'tarefas não abre as três colunas');
- for(const key of ['meta-skills','meta-agentes','meta-consumo']){
+ const all=[['Skills','100%'],['Agentes','100%'],['Limites (usado)','50%'],['Tokens novos','50%']];
+ for(const n of all)assert.ok(!col(d,n),'tarefas não abre '+n[0]);
+ for(const [key,mine] of [['meta-skills',['Skills']],['meta-agentes',['Agentes']],['meta-consumo',['Limites (usado)','Tokens novos']]]){
   await find(await draw(),x=>x.key===key).onPress();const v=await draw();
-  for(const [name,w] of [['Skills','34%'],['Agentes','26%'],['Consumo (usado)','40%']])assert.ok(col(v,[name,w]),key+' sem '+name);
+  for(const n of all)assert.equal(!!col(v,n),mine.includes(n[0]),key+' '+n[0]);
   assert.ok(!col(v,['Tarefas','100%']),key+' não mostra tarefas');
-  await find(v,x=>x.key===key).onPress();assert.ok(!col(await draw(),['Consumo (usado)','40%']));
+  await find(v,x=>x.key===key).onPress();for(const n of all)assert.ok(!col(await draw(),n));
  }
 });
 
@@ -328,7 +329,7 @@ test('skills: separa as deste pedido das usadas antes',async()=>{
  $.session.id=async()=>'conversa-skills';
  const use=skill=>run('tool.call',{tool:'Skill',skill},null,async()=>({result:'ok'}));
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
- const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/Neste pedido|Antes|✦|Nenhuma skill/.test(x))};
+ const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/Neste pedido|Antes|✦|Nenhuma skill/.test(x))};
  await run('session.start');
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Skills',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
  await find(await draw(),x=>x.key==='meta-skills').onPress();
@@ -354,7 +355,7 @@ test('consumo: diz que é usado, mostra o limite mais perto do fim e atualiza du
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Consumo',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
  assert.equal(await chip(),'5h: 68% usado');
  await find(await draw(),x=>x.key==='meta-consumo').onPress();
- assert.ok(await has('Memória: 20%'));assert.ok(await has('5h: 68% · volta em 1h12'));assert.ok(await has('Semana: 9% · volta em 2d 5h'));assert.ok(await has('Consumo (usado)'));
+ assert.ok(await has('Memória: 20%'));assert.ok(await has('5h: 68% · volta em 1h12'));assert.ok(await has('Semana: 9% · volta em 2d 5h'));assert.ok(await has('Limites (usado)'));assert.ok(await has('Tokens novos'));
  // cada linha do consumo fica em uma linha só, com letra menor
  const rows=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&/^(Memória|5h|Semana): \d+%( ·|$)/.test(String(n.children[0])))rows.push(n);(n.children||[]).forEach(walk)};walk(await draw());assert.equal(rows.length,3);for(const n of rows){assert.equal(n.wrap,'truncate-end');assert.equal(n.size,'footnote');assert.ok(n.children[0].length<=30,n.children[0])}
  // durante o trabalho, sem fim de resposta, o relógio relê o consumo
@@ -367,7 +368,7 @@ test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
  $.session.id=async()=>'conversa-ordem';
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
- const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/^(Em aberto|Concluídas|[✓▶!○–] )/.test(x)&&!x.startsWith('! BLOQUEADA'))};
+ const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/^(Em aberto|Concluídas|[✓▶!○–] )/.test(x)&&!x.startsWith('! BLOQUEADA'))};
  await run('session.start');
  await call({acao:'planejar',titulo:'Ordem',criterios:['ok'],tarefas:['um','dois','tres','quatro','cinco'].map(titulo=>({titulo,aceite:'a'}))});
  await call({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:3,estado:'dispensada',evidencia:'e'},{id:4,estado:'executando'}]});
@@ -378,7 +379,7 @@ test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
 test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, até a nova chegar',async()=>{
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const chip=async()=>find(await draw(),x=>x.key==='meta-consumo').label;
- const texts=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out};
+ const texts=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out};
  const t0=9000000,iso=min=>new Date(t0+min*60000).toISOString();
  const plan=()=>run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Cache',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
  $.session.id=async()=>'conversa-cache-1';
@@ -401,7 +402,7 @@ test('concluídas em grupos fechados, com data e hora, o último concluído em c
  $.session.id=async()=>'conversa-grupos';
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
- const all=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));if(n.type==='Button'&&/^meta-grupo-/.test(n.key))out.push(n.label);(n.children||[]).forEach(walk)};walk(await draw());return out.slice(out.indexOf('Concluídas'))};
+ const all=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));if(n.type==='Button'&&/^meta-grupo-/.test(n.key))out.push(n.label);(n.children||[]).forEach(walk)};walk(await draw());return out.slice(out.indexOf('Concluídas'))};
  const before=clock;const at=(h,m)=>{clock=new Date(2026,11,7,h,m).getTime()};
  await run('session.start');
  const t=(titulo,etapa)=>({titulo,aceite:'a',...(etapa?{etapa}:{})});
@@ -543,11 +544,11 @@ test('meta fixa: concluída não é reaberta por tarefa nova; plano comum aparec
  assert.equal(apply(s,{acao:'adicionar',tarefas:[{titulo:'b',aceite:'a'}]},4).ok,false);
  const next=apply(s,{acao:'planejar',titulo:'Y',criterios:['ok'],tarefas:[{titulo:'b',aceite:'a'}]},4);assert.equal(next.state.goal.source,'auto');assert.equal(next.state.history.at(-1).title,'X');
  await planOne('Comum');
- const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));
+ const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));
  assert.ok(out.includes('Plano: Comum'),out.join('|'));
 });
 
-const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));return out};
+const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text'&&n.children.join('')!=='✅')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));return out};
 // uma resposta do modelo: pedaços e resultado passam pelo gancho
 const step=async(usage,e={},chunks=[])=>{const result={turnId:'t',index:0,answer:'ok',usage};const got=[];const it=handler('turn.step')($,{turnId:'t',index:0,...e},async function*(){for(const c of chunks)yield c;return result});for(;;){const r=await it.next();if(r.done){assert.equal(r.value,result);await new Promise(r=>setImmediate(r));return got}got.push(r.value)}};
 const end=(extra={})=>run('turn.complete',{turnId:'t',reason:'answer',isAborted:false,...extra},null,async()=>({text:''}));
@@ -560,7 +561,7 @@ test('tempo conta só enquanto há resposta; rodadas e tokens somam',async()=>{
  await run('turn.start',{turnId:'t'});await step({input_tokens:100,output_tokens:100});clock=1009000;await end();
  const g=goalOf('tempo');assert.equal(g.turns,2);assert.equal(g.tokens,2200);assert.equal(g.workedMs,40000);
  await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-consumo').onPress();
- assert.ok((await lines()).includes('Neste plano: 2 rodadas · 2 mil tokens'),(await lines()).join('|'));
+ assert.ok((await lines()).includes('Plano inteiro: 2 mil tokens · 2 rodadas'),(await lines()).join('|'));
 });
 
 test('parar pela mão pausa a meta do /goal, não o plano comum; erro aparece no quadro',async()=>{
@@ -634,7 +635,7 @@ test('tokens: resposta passa intacta; conta na meta (com agentes), na tarefa em 
  g=goalOf('gasto');assert.equal(g.tasks[0].tokens,7000);assert.equal(g.tasks[1].tokens,100);
  const press=async key=>find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key===key).onPress();
  await press('meta-consumo');const out=(await lines()).join('|');
- assert.ok(out.includes('Hoje: 8 mil tokens'),out);assert.ok(out.includes('06/12: 800 mil'),out);assert.ok(out.includes('7 dias: 808 mil tokens'),out);
+ assert.ok(out.includes('Hoje nesta conversa: 7 mil tokens'),out);assert.ok(out.includes('Hoje neste PC: 8 mil tokens'),out);assert.ok(out.includes('06/12: 800 mil'),out);assert.ok(out.includes('7 dias: 808 mil tokens'),out);
  assert.equal(mem.has(`tokens:${dayId(today,9)}:velha`),false);
  await press('meta-tarefas');await press('meta-grupo-0').catch(()=>{});
  const list=(await lines()).join('|')+JSON.stringify(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));
@@ -669,22 +670,133 @@ test('tokens: tarefa terminada direto fica com o gasto sem dono; total no topo d
  assert.ok((await lines()).some(v=>v.endsWith(' · 6 mil tokens')),(await lines()).join('|'));
 });
 
-test('projeção: sobra estimada e ritmo a partir do que foi medido',async()=>{
- const {updateBases,projectionRows,usageItems}=await import('../hooks/activity.mjs');
+test('projeção: custo de 1% medido, guardado de uma janela para a outra',async()=>{
+ const {updateBases,projectionRows,usageItems,freshest,usageCards,windowSpent}=await import('../hooks/activity.mjs');
  const {dayId}=await import('../hooks/core.mjs');
  const now=new Date(2026,11,7,15,0).getTime(),reset=new Date(now+4*3600000).toISOString(),day=dayId(now);
  const limit=p=>({kind:'five_hour',percentUsed:p,resetsAt:reset});
  const bases=updateBases(null,[limit(40)],{[day]:100000},now);
  assert.deepEqual(bases.five_hour,{resetsAt:reset,pct:40,at:now,day,already:100000});
- assert.deepEqual(projectionRows(limit(41),bases.five_hour,{[day]:200000},now+60000),['Projeção: medindo…']);
- // 10% custaram 500 mil em 1h: sobram 50% = 2,5 mi, e nesse ritmo acaba em 5h (depois de voltar, em 3h)
- assert.deepEqual(projectionRows(limit(50),bases.five_hour,{[day]:600000},now+3600000),['Sobram ~2,5 mi tokens','Neste ritmo dura até voltar']);
- assert.deepEqual(projectionRows(limit(80),bases.five_hour,{[day]:600000},now+3600000)[1],'Acaba em 30min neste ritmo');
- assert.deepEqual(projectionRows(limit(100),bases.five_hour,{[day]:600000},now+3600000),['Limite esgotado']);
- assert.deepEqual(projectionRows({...limit(50),kind:'seven_day'},bases.five_hour,{[day]:600000},now+3600000),['Sobram ~2,5 mi tokens']);
+ assert.deepEqual(projectionRows(limit(41),bases.five_hour),['Projeção: medindo…']);
+ // 10% custaram 500 mil: 50 mil por ponto
+ const measured=updateBases(bases,[limit(50)],{[day]:600000},now+3600000);
+ assert.equal(measured.five_hour.rate,50000);
+ assert.deepEqual(projectionRows(limit(50),measured.five_hour),['Sobram ~2,5 mi tokens']);
+ assert.deepEqual(projectionRows(limit(100),measured.five_hour),['Limite esgotado']);
+ assert.equal(updateBases(measured,[{...limit(2),resetsAt:new Date(now+9*3600000).toISOString()}],{},now).five_hour.rate,50000);
  assert.equal(updateBases(bases,[],{},now).five_hour.pct,40);
- assert.deepEqual(updateBases(bases,[limit(55)],{},now+1).five_hour,bases.five_hour);
- assert.equal(updateBases(bases,[{...limit(2),resetsAt:new Date(now+9*3600000).toISOString()}],{},now).five_hour.pct,2);
  const items=usageItems({rateLimits:[limit(50)]},now,{five_hour:['Sobram ~1 mil tokens']});
  assert.deepEqual(items.slice(-2).map(x=>x.label),['Sobram ~1 mil tokens','Estimativa: só conta este app']);
+ // leitura mais nova vence mesmo com número menor; parada não derruba
+ const saved=[{...limit(13),seenAt:100}];
+ assert.equal(freshest(limit(8),saved,200).percentUsed,8);assert.equal(freshest(limit(8),saved,0).percentUsed,13);
+ assert.equal(freshest(limit(8),[limit(13)],200).percentUsed,8);assert.equal(freshest(limit(100),[{...limit(98),seenAt:300}],0).percentUsed,100);
+ // pouco contado aqui não derruba a medida guardada
+ assert.equal(usageCards({rateLimits:[limit(60)]},now,{five_hour:{rate:50000}},{hours:{[Math.floor((Date.parse(reset)-5*3600000)/3600000)]:30000},since:1})[0].left,'≈ 2,0 mi');
+ // cartão: com a janela inteira contada, o usado é o número medido
+ const from=Date.parse(reset)-5*3600000,hours={[Math.floor(from/3600000)]:300000,[Math.floor(from/3600000)+1]:300000,[Math.floor(from/3600000)-1]:999};
+ assert.equal(windowSpent(hours,from+1,from),null);assert.equal(windowSpent(hours,from-1,from),600000);
+ const [five,week]=usageCards({rateLimits:[limit(60)]},now,null,{hours,since:from-1});
+ assert.deepEqual([five.used,five.left,five.pace,five.paceLabel],['600 mil','≈ 400 mil','≈ 100 mil','Pode gastar por hora']);
+ assert.deepEqual([week.pct,week.used],[null,'–']);
+ // sem medida nenhuma, tudo em percentual
+ const [plain]=usageCards({rateLimits:[limit(60)]},now,null,{});assert.deepEqual([plain.used,plain.left,plain.pace],['60%','40%','10%']);
+});
+
+test('consumo em cartões: no app vira um desenho baixo; sem leitura não quebra',async()=>{
+ const {consumptionPanel}=await import('../hooks/painel.mjs');const {usageCards}=await import('../hooks/activity.mjs');
+ const now=1000000,iso=min=>new Date(now+min*60000).toISOString();
+ const limit=(percentUsed,kind='five_hour')=>({kind,percentUsed,resetsAt:iso(120)});
+ const by=usageCards({rateLimits:[limit(9,'seven_day_opus'),limit(70,'seven_day')]},now,null,{});
+ assert.deepEqual(by.map(c=>[c.title,c.pct,c.tone]),[['Limite de 5 horas',null,'off'],['Limite da semana',70,'warn']]);
+ assert.equal(usageCards({readAt:1,rateLimits:[limit(100)]},now,null,{})[0].tone,'bad');
+ const panel=move=>consumptionPanel({move,cards:usageCards({rateLimits:[limit(50)]},now,null,{}),footer:'<x> & "y"'});
+ assert.ok(panel(true).source.includes('<animate'));assert.ok(!panel(false).source.includes('<animate'));
+ const empty=consumptionPanel({cards:usageCards(null,now,null,{}),footer:'<x> & "y"'});
+ assert.ok(empty.source.startsWith('<svg '));assert.ok(empty.source.includes('&lt;x&gt; &amp; &quot;y&quot;'));assert.ok(!empty.source.includes('NaN'));
+ assert.ok(Number(empty.source.match(/height="([0-9]+)" viewBox/)[1])<=150);
+ el.Svg=p=>({type:'Svg',...p});
+ try{
+  $.session.id=async()=>'cartoes';$.session.usage=async()=>({context:{percent:20},rateLimits:[]});await run('session.start');await planOne('Cartões');
+  const draw=(surface='desktop')=>run('ui.render',{props:{},surface},{component:'AbovePrompt'},async()=>null);
+  await find(await draw(),x=>x.key==='meta-consumo').onPress();
+  assert.ok(!find(await draw('terminal'),x=>x.type==='Svg'&&/Hoje neste PC/.test(x.alt)));
+  const svg=find(await draw(),x=>x.type==='Svg'&&/Hoje neste PC/.test(x.alt));assert.ok(svg);assert.ok(svg.source.includes('Limite de 5 horas'));assert.ok(!svg.source.includes('NaN'));assert.ok(!svg.source.includes('Memória'));
+ }finally{delete el.Svg}
+});
+
+test('cabeçalho no app: anel, faixa por tarefa e aviso; no terminal segue o formato simples',async()=>{
+ el.Svg=p=>({type:'Svg',...p});
+ try{
+  $.session.id=async()=>'cabecalho';await run('session.start');await run('turn.start',{turnId:'t'});
+  await plano({acao:'planejar',titulo:'Cabeça',criterios:['ok'],tarefas:['a','b','c'].map(titulo=>({titulo,aceite:'a'}))});
+  await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:2,estado:'executando'}]});
+  await plano({acao:'atualizar',atualizacoes:[{id:3,estado:'conferir',evidencia:'e'}]});
+  const draw=surface=>run('ui.render',{props:{},surface},{component:'AbovePrompt'},async()=>null);
+  const app=await draw('desktop');const ring=find(app,x=>x.type==='Svg'&&/^Progresso: 33%/.test(x.alt));assert.ok(ring);assert.ok(ring.source.includes('>33%<'));
+  const bar=find(app,x=>x.type==='Svg'&&x.alt==='Situação de cada tarefa');for(const c of ['#5fd0a3','#6ab0ff','#e5b567'])assert.ok(bar.source.includes(c),c);
+  assert.ok(find(app,x=>x.type==='Box'&&x.backgroundColor==='#3a2e17'));
+  const plain=await draw('terminal');assert.ok(!find(plain,x=>x.type==='Svg'&&x.alt==='Situação de cada tarefa'));
+  await find(app,x=>x.key==='meta-tarefas').onPress();assert.ok(!find(await draw('desktop'),x=>x.type==='Box'&&x.backgroundColor==='#3a2e17'));
+ }finally{delete el.Svg}
+});
+
+test('detalhamento fecha sozinho em 15s; abrir outro reinicia a contagem',async()=>{
+ const timers=[],old=$.clock.after;$.clock.after=(ms,fn)=>timers.push({ms,fn});el.Svg=p=>({type:'Svg',...p});
+ try{
+  $.session.id=async()=>'fecha';await run('session.start');await planOne('Fechar');
+  const draw=()=>run('ui.render',{props:{},surface:'desktop'},{component:'AbovePrompt'},async()=>null);
+  const opened=async()=>!!find(await draw(),x=>x.type==='Text'&&x.children?.[0]==='Skills');
+  const press=async key=>find(await draw(),x=>x.key===key).onPress();
+  await press('meta-tarefas');await press('meta-skills');assert.deepEqual(timers.map(x=>x.ms),[15000,15000]);
+  timers[0].fn();assert.ok(await opened(),'o tempo antigo não pode fechar o painel novo');
+  timers[1].fn();assert.ok(!await opened(),'deveria ter fechado');
+  const chip=find(await draw(),x=>x.type==='Box'&&x.children?.[0]?.key==='meta-tarefas');assert.equal(chip.backgroundColor,undefined);assert.equal(chip.children[0].plain,undefined);assert.equal(chip.children[0].children[0].size,'caption');
+ }finally{$.clock.after=old;delete el.Svg}
+});
+
+test('concluídas minimizadas em faixa verde com ✅; barra preenche em ordem',async()=>{
+ $.session.id=async()=>'verde-1';await run('session.start');
+ const t=titulo=>({titulo,aceite:'a',etapa:'Verde'});
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Cores',criterios:['ok'],tarefas:[t('um'),t('dois'),t('tres')]});
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'atualizar',atualizacoes:[{id:3,estado:'concluida',evidencia:'e'}]});
+ const {headSegments}=await import('../hooks/painel.mjs');
+ const fills=[...headSegments(['pendente','concluida','pendente','conferir','executando','concluida']).matchAll(/fill="(#[0-9a-f]{6})"/g)].map(m=>m[1]);
+ assert.deepEqual(fills,['#5fd0a3','#5fd0a3','#e5b567','#6ab0ff','#4a4a4a','#4a4a4a']);
+ const draw=async()=>await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ let band=await draw();
+ const isRow=x=>x.type==='Box'&&(x.children||[]).some(c=>c&&c.type==='Button'&&/^meta-grupo-/.test(c.key));
+ if(!find(band,isRow)){await find(band,x=>x.key==='meta-tarefas').onPress();band=await draw()}
+ const row=find(band,isRow);
+ assert.equal(row.backgroundColor,'#1f4d36');
+ assert.deepEqual(row.children[0].children,['✅']);
+});
+
+test('conferir: mouse só destaca, clique mostra tudo; topo soma o uso desta conversa',async()=>{
+ el.Svg=p=>({type:'Svg',...p});const oldKeys=$.store.keys,old=$.clock.after;$.clock.after=()=>{};$.store.keys=async()=>[...storage.keys()];
+ try{
+  storage.set('tokens:2026-12-06:soma',4000);storage.set('tokens:2026-12-07:soma',1000);storage.set('tokens:2026-12-07:outra',900000);
+  $.session.id=async()=>'soma';await run('session.start');await run('turn.start',{turnId:'t'});
+  await plano({acao:'planejar',titulo:'Aviso',criterios:['ok'],tarefas:['Primeiro item bem comprido','Segundo item'].map(titulo=>({titulo,aceite:'a'}))});
+  await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'conferir',evidencia:'e'},{id:2,estado:'conferir',evidencia:'e'}]});
+  const draw=()=>run('ui.render',{props:{},surface:'desktop'},{component:'AbovePrompt'},async()=>null);
+  let ui=await draw();assert.ok(find(ui,x=>x.type==='Text'&&/^Uso nesta conversa: 5 mil tokens · desde [0-9]{2}.[0-9]{2} [0-9]{2}:[0-9]{2}$/.test(x.children?.[0]||'')));assert.ok(storage.get('conv-from:soma'));assert.equal(storage.get('conv-from:soma'),new Date('2026-12-06T00:00:00').getTime());
+  assert.ok(!find(ui,x=>x.type==='Text'&&x.children?.[0]==='• Segundo item'),'o mouse não pode abrir a lista');assert.equal(find(ui,x=>x.key==='meta-conferir-aviso').hover.backgroundColor,'#59451c');
+  assert.deepEqual(find(ui,x=>x.key==='meta-conferir').children.map(x=>x.children[0]),['Para você conferir (2) ▾ ver tudo','  ·  Primeiro item bem comprido; Segundo item']);
+  await find(ui,x=>x.key==='meta-conferir').onPress();ui=await draw();
+  assert.equal(find(ui,x=>x.key==='meta-conferir').children[0].children[0],'Para você conferir (2) ▴ fechar');assert.ok(find(ui,x=>x.type==='Text'&&x.children?.[0]==='• Segundo item'&&x.wrap==='wrap'));
+ }finally{$.store.keys=oldKeys;$.clock.after=old;delete el.Svg}
+});
+
+test('consumo avisa desde quando conta só quando o dia está incompleto',async()=>{
+ el.Svg=p=>({type:'Svg',...p});const oldKeys=$.store.keys,old=$.clock.after,was=storage.get('hours-since');$.clock.after=()=>{};$.store.keys=async()=>[...storage.keys()];
+ try{
+  $.session.id=async()=>'parcial';await run('session.start');await planOne('Parcial');
+  const draw=()=>run('ui.render',{props:{},surface:'desktop'},{component:'AbovePrompt'},async()=>null);
+  const alt=async()=>find(await draw(),x=>x.type==='Svg'&&/Hoje neste PC/.test(x.alt)).alt;
+  const midnight=new Date(await $.clock.now()).setHours(0,0,0,0);
+  storage.delete('day-whole');storage.set('hours-since',midnight+60000);await find(await draw(),x=>x.key==='meta-consumo').onPress();assert.match(await alt(),/Tokens novos desde 00:01/);
+  const {dayId}=await import('../hooks/core.mjs');storage.set('day-whole',dayId(await $.clock.now()));for(let i=0;i<2;i++)await find(await draw(),x=>x.key==='meta-consumo').onPress();assert.match(await alt(),/Tokens novos  ·/);storage.delete('day-whole');
+  storage.set('hours-since',midnight-1000);await find(await draw(),x=>x.key==='meta-consumo').onPress();await find(await draw(),x=>x.key==='meta-consumo').onPress();assert.match(await alt(),/Tokens novos  ·/);
+ }finally{storage.set('hours-since',was);$.store.keys=oldKeys;$.clock.after=old;delete el.Svg}
 });

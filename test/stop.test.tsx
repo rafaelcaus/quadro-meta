@@ -34,11 +34,13 @@ test('meta bloqueada: motor real nao recebe o pedido de continuar', async ($, on
   expect(held).not.toContain('continue a meta')
 })
 
-test('quadro desenha o consumo no desktop, em linha curta e letra menor', async ($, on) => {
+test('quadro desenha o consumo no desktop em cartoes', async ($, on) => {
   const store = new Map()
   on('clock.now', () => ({ value: 1000 }))
   on('clock.every', () => ({ value: undefined }))
-  on('clock.after', () => ({ value: undefined }))
+  // A espera só termina quando o teste mandar; o painel aberto fecha sozinho em 15s.
+  const waits: Array<() => void> = []
+  on('clock.after', () => new Promise(done => { waits.push(() => done({ value: undefined })) }) as never)
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.log', () => ({ value: undefined }))
   on('state.set', () => ({ value: { isWritten: true, version: 1 } }))
@@ -55,7 +57,11 @@ test('quadro desenha o consumo no desktop, em linha curta e letra menor', async 
   const ui = await $.ui.mount({ plugin: 'quadro-meta', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
   await ui.press({ key: 'meta-consumo' })
   await ui.redraw({ plugin: 'quadro-meta', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
-  expect((await ui.find({ type: 'Text', text: /^5h: 71%/ }))?.text).toBe('5h: 71%')
-  expect((await ui.find({ type: 'Text', text: /Consumo \(usado\)/ }))?.text).toBe('Consumo (usado)')
+  const painel = await ui.findAll({ type: 'Svg' })
+  expect(JSON.stringify(painel)).toContain('Limite de 5 horas: 71% usado')
+  for (const end of waits.splice(0)) end()
+  await new Promise(done => setTimeout(done, 20))
+  await ui.redraw({ plugin: 'quadro-meta', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
+  expect(JSON.stringify(await ui.findAll({ type: 'Svg' }))).not.toContain('Limite de 5 horas')
   await ui.unmount()
 })

@@ -29,7 +29,8 @@ test('desenho real em todas as superficies', async ($, on) => {
     for (const [k, rx] of [['tarefas', /Tarefa B/], ['skills', /Nenhuma skill|✦/], ['agentes', /Nenhum agente|◉/], ['consumo', /Memória/]] as const) {
       await band.press({ key: 'meta-' + k })
       await band.redraw({ ...BAND, surface })
-      if (!(await band.find({ type: 'Text', text: rx }))) throw new Error('falhou ' + surface + ' ' + k + ' | ' + JSON.stringify(await band.findAll({ type: 'Text' })).slice(0, 900))
+      const cartoes = k === 'consumo' && JSON.stringify(await band.findAll({ type: 'Svg' })).includes('Limite de 5 horas')
+      if (!cartoes && !(await band.find({ type: 'Text', text: rx }))) throw new Error('falhou ' + surface + ' ' + k + ' | ' + JSON.stringify(await band.findAll({ type: 'Text' })).slice(0, 900))
       await band.press({ key: 'meta-' + k })
     }
     for (const k of ['meta-play', 'meta-delete', 'meta-edit']) if (!(await band.find({ key: k }))) throw new Error('sem botao ' + k + ' ' + surface)

@@ -68,9 +68,9 @@ export function dayId(ms,back=0) {
   d.setDate(d.getDate()-back)
   return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`
 }
-// Hoje, os seis dias anteriores que têm registro e a soma dos sete.
-export function dayRows(totals,now) {
-  const rows=[`Hoje: ${amount(totals?.[dayId(now)]||0)} tokens`];let sum=totals?.[dayId(now)]||0,before=0
+// Hoje nesta conversa e neste computador, os seis dias anteriores que têm registro e a soma dos sete.
+export function dayRows(totals,now,mine=0) {
+  const rows=[`Hoje nesta conversa: ${amount(mine)} tokens`,`Hoje neste PC: ${amount(totals?.[dayId(now)]||0)} tokens`];let sum=totals?.[dayId(now)]||0,before=0
   for(let i=1;i<7;i++){const id=dayId(now,i),n=totals?.[id];if(!n)continue;before++;sum+=n;rows.push(`${id.slice(8)}/${id.slice(5,7)}: ${amount(n)}`)}
   if(before)rows.push(`7 dias: ${amount(sum)} tokens`)
   return rows

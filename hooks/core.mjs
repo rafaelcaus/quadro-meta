@@ -53,6 +53,28 @@ export function amount(n) {
   if(n>=1e6)return (n/1e6).toFixed(1).replace('.',',')+' mi'
   return n>=1000?Math.round(n/1000)+' mil':String(n||0)
 }
+// Tokens novos de uma resposta: entrada fora do cache, o que foi guardado no cache e a escrita. A releitura do cache não entra.
+export const tokensOf=u=>(u?.input_tokens||0)+(u?.cache_creation_input_tokens||0)+(u?.output_tokens||0)
+// Soma na meta e reparte entre as tarefas em execução naquele momento (por isso o número da tarefa é aproximado).
+export function addTokens(g,n) {
+  g.tokens=(g.tokens||0)+n
+  const now=g.tasks.filter(t=>t.status==='executando')
+  if(now.length)share(now,n);else g.loose=(g.loose||0)+n
+}
+function share(list,n) { list.forEach((t,i)=>{t.tokens=(t.tokens||0)+Math.floor(n/list.length)+(i<n%list.length?1:0)}) }
+// Dia pela hora do computador (AAAA-MM-DD).
+export function dayId(ms,back=0) {
+  const d=new Date(ms),two=n=>String(n).padStart(2,'0')
+  d.setDate(d.getDate()-back)
+  return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`
+}
+// Hoje, os seis dias anteriores que têm registro e a soma dos sete.
+export function dayRows(totals,now) {
+  const rows=[`Hoje: ${amount(totals?.[dayId(now)]||0)} tokens`];let sum=totals?.[dayId(now)]||0,before=0
+  for(let i=1;i<7;i++){const id=dayId(now,i),n=totals?.[id];if(!n)continue;before++;sum+=n;rows.push(`${id.slice(8)}/${id.slice(5,7)}: ${amount(n)}`)}
+  if(before)rows.push(`7 dias: ${amount(sum)} tokens`)
+  return rows
+}
 export function elapsed(g,now) {
   // metas encerradas por versões antigas não têm o tempo de trabalho: valem do início ao fim
   const ms=g.workedMs===undefined?(g.endedAt??now)-g.startedAt:g.workedMs+(g.runningSince!=null?Math.max(0,now-g.runningSince):0)
@@ -83,6 +105,7 @@ export function summary(g) {
 }
 function append(g,items) {
   if(!Array.isArray(items)||items.length<1||g.tasks.length+items.length>200) throw Error('Informe entre 1 e 200 tarefas no total.')
+  g.loose=0
   g.lastIds=items.map((_,i)=>g.nextId+i)
   for(const x of items) {
     const title=clean(x?.titulo,180), criterion=clean(x?.aceite,300),group=clean(x?.etapa,80)
@@ -126,16 +149,20 @@ export function apply(state,input,now,{working=true}={}) {
       else if(action==='atualizar') {
         const changes=input.atualizacoes;
         if(!Array.isArray(changes)||!changes.length||changes.length>100)throw Error('Informe as atualizações das tarefas.')
-        const ids=new Set()
+        const ids=new Set(),direct=[]
         for(const c of changes) {
           if(ids.has(c.id))throw Error('ID repetido na mesma atualização.');ids.add(c.id)
           const t=g.tasks.find(t=>t.id===c.id),status=c.estado,note=clean(c.evidencia,400)
           if(!t||!STATES.includes(status))throw Error('ID ou estado inválido.')
           if(['concluida','dispensada','bloqueada','conferir'].includes(status)&&!note)throw Error('Conclusão, dispensa ou bloqueio exige evidência/justificativa.')
           if(t.status==='concluida'&&status==='dispensada')throw Error('Não dispense uma tarefa concluída; reabra primeiro se necessário.')
+          if(['concluida','conferir'].includes(status)&&['pendente','bloqueada'].includes(t.status)&&!t.tokens)direct.push(t)
           if(!DONE.has(status))delete t.at;else if(t.status!==status)t.at=now
           t.status=status;t.note=note
         }
+        // Terminada sem passar por "executando": fica com o gasto que ainda não tinha dono.
+        if(direct.length&&g.loose)share(direct,g.loose)
+        g.loose=0
         // Meta concluída continua concluída se o item foi aceito; se voltou a ficar aberto, ela reabre.
         if(!confirming){g.validation=null;g.status='ativa'}
         else if(changes.some(c=>!DONE.has(c.estado))){g.startedAt+=Math.max(0,now-(g.endedAt??now));Object.assign(g,{endedAt:null,source:'auto',status:'ativa',working,validation:null,nativeCheck:null,blocked:null,paused:false})}

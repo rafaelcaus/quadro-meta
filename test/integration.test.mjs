@@ -548,14 +548,16 @@ test('meta fixa: concluída não é reaberta por tarefa nova; plano comum aparec
 });
 
 const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));return out};
+// uma resposta do modelo: pedaços e resultado passam pelo gancho
+const step=async(usage,e={},chunks=[])=>{const result={turnId:'t',index:0,answer:'ok',usage};const got=[];const it=handler('turn.step')($,{turnId:'t',index:0,...e},async function*(){for(const c of chunks)yield c;return result});for(;;){const r=await it.next();if(r.done){assert.equal(r.value,result);await new Promise(r=>setImmediate(r));return got}got.push(r.value)}};
 const end=(extra={})=>run('turn.complete',{turnId:'t',reason:'answer',isAborted:false,...extra},null,async()=>({text:''}));
 
 test('tempo conta só enquanto há resposta; rodadas e tokens somam',async()=>{
  $.session.id=async()=>'tempo';clock=10000;await run('session.start');
  await run('turn.start',{turnId:'t'});await planOne('Tempo');
- clock=40000;await end({usage:{input_tokens:1000,output_tokens:500,cache_creation_input_tokens:500,cache_read_input_tokens:9000}});
- clock=999000;assert.ok((await lines()).includes('00:00:30'),(await lines()).join('|'));
- await run('turn.start',{turnId:'t'});clock=1009000;await end({usage:{input_tokens:100,output_tokens:100}});
+ await step({input_tokens:1000,output_tokens:500,cache_creation_input_tokens:500,cache_read_input_tokens:9000});clock=40000;await end();
+ clock=999000;assert.ok((await lines()).includes('00:00:30 · 2 mil tokens'),(await lines()).join('|'));
+ await run('turn.start',{turnId:'t'});await step({input_tokens:100,output_tokens:100});clock=1009000;await end();
  const g=goalOf('tempo');assert.equal(g.turns,2);assert.equal(g.tokens,2200);assert.equal(g.workedMs,40000);
  await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-consumo').onPress();
  assert.ok((await lines()).includes('Neste plano: 2 rodadas · 2 mil tokens'),(await lines()).join('|'));
@@ -608,4 +610,81 @@ test('revisão 4: meta aberta da versão anterior mantém o tempo; bloqueada nã
  const {account,elapsed}=await import('../hooks/core.mjs');
  const old={status:'ativa',startedAt:1000,endedAt:null,working:false};account(old,61000);assert.equal(elapsed(old,999999),'00:01:00');
  const held={status:'ativa',startedAt:0,endedAt:null,working:true,workedMs:5000,runningSince:null,held:{}};account(held,100000);assert.equal(held.runningSince,null);
+});
+
+test('tokens: resposta passa intacta; conta na meta (com agentes), na tarefa em execução e no dia',async()=>{
+ const mem=storage;$.store.keys=async()=>[...mem.keys()];$.store.delete=async k=>{mem.delete(k)};
+ for(const k of [...mem.keys()])if(k.startsWith('tokens:'))mem.delete(k);
+ const {dayId}=await import('../hooks/core.mjs');
+ const today=new Date(2026,11,7,15,0).getTime();
+ mem.set(`tokens:${dayId(today,1)}:outra`,800000);mem.set(`tokens:${dayId(today,9)}:velha`,5);mem.set(`tokens:${dayId(today)}:outra`,1000);
+ $.session.id=async()=>'gasto';clock=today;await run('session.start');
+ await run('turn.start',{turnId:'t'});await plano({acao:'planejar',titulo:'G',criterios:['ok'],tarefas:[{titulo:'um',aceite:'a'},{titulo:'dois',aceite:'a'}]});
+ await step({input_tokens:10,output_tokens:10});
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'executando'}]});
+ const chunks=[{kind:'text',index:0,text:'a'},{kind:'text',index:0,text:'b'}];
+ const got=await step({input_tokens:1000,output_tokens:2000,cache_creation_input_tokens:3000,cache_read_input_tokens:99999},{},chunks);
+ assert.equal(got.length,2);assert.equal(got[0],chunks[0]);assert.equal(got[1],chunks[1]);
+ await Promise.all([step({output_tokens:500},{agentId:'ag1'}),step({output_tokens:500},{agentId:'ag2'})]);
+ await step(null);
+ let g=goalOf('gasto');assert.equal(g.tokens,7020);assert.equal(g.tasks[0].tokens,7000);assert.equal(g.tasks[1].tokens,undefined);
+ assert.equal(mem.get(`tokens:${dayId(today)}:gasto`),7020);
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'visto'},{id:2,estado:'executando'}]});
+ await step({output_tokens:100});
+ g=goalOf('gasto');assert.equal(g.tasks[0].tokens,7000);assert.equal(g.tasks[1].tokens,100);
+ const press=async key=>find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key===key).onPress();
+ await press('meta-consumo');const out=(await lines()).join('|');
+ assert.ok(out.includes('Hoje: 8 mil tokens'),out);assert.ok(out.includes('06/12: 800 mil'),out);assert.ok(out.includes('7 dias: 808 mil tokens'),out);
+ assert.equal(mem.has(`tokens:${dayId(today,9)}:velha`),false);
+ await press('meta-tarefas');await press('meta-grupo-0').catch(()=>{});
+ const list=(await lines()).join('|')+JSON.stringify(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null));
+ assert.ok(/um · [0-9]{2}.[0-9]{2} [0-9]{2}:[0-9]{2} · cerca de 7 mil/.test(list),list.slice(0,600));
+});
+
+test('tokens: meta pausada não soma, e falha na conta não quebra a resposta',async()=>{
+ $.session.id=async()=>'gasto-2';await run('session.start');
+ await run('turn.start',{turnId:'t'});await planOne('Pausa');
+ goalOf('gasto-2');
+ await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-pause').onPress();
+ await step({output_tokens:100});assert.equal(goalOf('gasto-2').tokens,undefined);
+ const set=$.store.set;$.store.set=async()=>{throw Error('disco cheio')};
+ try{await step({output_tokens:100},{},[{kind:'text',index:0,text:'x'}])}finally{$.store.set=set}
+ // gravação travada não segura a resposta
+ let free;$.store.set=()=>new Promise(r=>{free=r});
+ try{await step({output_tokens:100});await step({output_tokens:100})}finally{$.store.set=set;free?.()}
+ // erro do próprio pedido segue para cima, sem contagem
+ await assert.rejects(handler('turn.step')($,{turnId:'t',index:0},async function*(){throw Error('api')}).next(),/api/);
+});
+
+test('tokens: tarefa terminada direto fica com o gasto sem dono; total no topo do card',async()=>{
+ $.session.id=async()=>'direto';await run('session.start');
+ await run('turn.start',{turnId:'t'});await plano({acao:'planejar',titulo:'D',criterios:['ok'],tarefas:[{titulo:'um',aceite:'a'},{titulo:'dois',aceite:'a'}]});
+ await step({output_tokens:5000});
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'}]});
+ let g=goalOf('direto');assert.equal(g.tasks[0].tokens,5000);assert.equal(g.loose,0);
+ await step({output_tokens:900});
+ // começar outra tarefa descarta o gasto sem dono (era conversa, não trabalho dela)
+ await plano({acao:'atualizar',atualizacoes:[{id:2,estado:'executando'}]});
+ g=goalOf('direto');assert.equal(g.tasks[1].tokens,undefined);assert.equal(g.tokens,5900);
+ assert.ok((await lines()).some(v=>v.endsWith(' · 6 mil tokens')),(await lines()).join('|'));
+});
+
+test('projeção: sobra estimada e ritmo a partir do que foi medido',async()=>{
+ const {updateBases,projectionRows,usageItems}=await import('../hooks/activity.mjs');
+ const {dayId}=await import('../hooks/core.mjs');
+ const now=new Date(2026,11,7,15,0).getTime(),reset=new Date(now+4*3600000).toISOString(),day=dayId(now);
+ const limit=p=>({kind:'five_hour',percentUsed:p,resetsAt:reset});
+ const bases=updateBases(null,[limit(40)],{[day]:100000},now);
+ assert.deepEqual(bases.five_hour,{resetsAt:reset,pct:40,at:now,day,already:100000});
+ assert.deepEqual(projectionRows(limit(41),bases.five_hour,{[day]:200000},now+60000),['Projeção: medindo…']);
+ // 10% custaram 500 mil em 1h: sobram 50% = 2,5 mi, e nesse ritmo acaba em 5h (depois de voltar, em 3h)
+ assert.deepEqual(projectionRows(limit(50),bases.five_hour,{[day]:600000},now+3600000),['Sobram ~2,5 mi tokens','Neste ritmo dura até voltar']);
+ assert.deepEqual(projectionRows(limit(80),bases.five_hour,{[day]:600000},now+3600000)[1],'Acaba em 30min neste ritmo');
+ assert.deepEqual(projectionRows(limit(100),bases.five_hour,{[day]:600000},now+3600000),['Limite esgotado']);
+ assert.deepEqual(projectionRows({...limit(50),kind:'seven_day'},bases.five_hour,{[day]:600000},now+3600000),['Sobram ~2,5 mi tokens']);
+ assert.equal(updateBases(bases,[],{},now).five_hour.pct,40);
+ assert.deepEqual(updateBases(bases,[limit(55)],{},now+1).five_hour,bases.five_hour);
+ assert.equal(updateBases(bases,[{...limit(2),resetsAt:new Date(now+9*3600000).toISOString()}],{},now).five_hour.pct,2);
+ const items=usageItems({rateLimits:[limit(50)]},now,{five_hour:['Sobram ~1 mil tokens']});
+ assert.deepEqual(items.slice(-2).map(x=>x.label),['Sobram ~1 mil tokens','Estimativa: só conta este app']);
 });

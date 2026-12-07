@@ -15,7 +15,9 @@
 | Plano | Sem meta, o quadro anota o trabalho e os próximos passos entram no mesmo plano. Não continua sozinho |
 | Barra de progresso | O andamento do pedido atual; o botão **Tarefas** mostra o total da meta |
 | Cronômetro | Conta só o tempo em que há resposta em andamento |
-| Rodadas e tokens | Quanto foi gasto com a meta ativa, incluindo pedidos paralelos feitos nesse período |
+| Rodadas e tokens | O total da meta no topo do quadro, com os agentes e os pedidos paralelos desse período |
+| Tokens por tarefa e por dia | Gasto aproximado de cada tarefa; hoje, os dias anteriores e a soma de 7 dias |
+| Projeção de limite | Estimativa de quanto sobra em 5h e na semana e se, no ritmo atual, acaba antes de voltar |
 | Prova para concluir | Cada critério de aceite precisa da sua prova |
 | Roda girando | Mostra que a meta está em andamento |
 | "Precisa de você" | Quando o Claude depende de uma resposta, o quadro avisa o que falta |
@@ -56,6 +58,10 @@
 **Lista de tarefas:** primeiro o que falta você conferir, depois as em aberto e por fim as concluídas. As concluídas ficam em grupos por pedido, todos fechados (toque no nome para abrir), com data e hora; o grupo concluído por último vem em cima. Tarefas concluídas antes da versão 1.0.12 ficam sem data.
 
 **Consumo:** mostra quanto já foi **usado**. O botão traz o limite mais perto do fim; o painel mostra todos e em quanto tempo voltam. Logo ao abrir o app aparece a última leitura, marcada com `~`, até o Claude responder.
+
+**Tokens:** são só os tokens **novos** (a releitura da conversa não entra), contados a partir da versão 1.0.14 e apenas nas conversas com o mod. Resposta interrompida ou com erro e tarefas internas do app podem ficar de fora, então o número fica um pouco abaixo do real. O valor de cada tarefa é aproximado.
+
+**Projeção:** é uma estimativa grosseira, não um dado oficial. Aparece depois que o limite sobe 3 pontos desde o começo da medição; o aviso de ritmo, depois de 10 minutos (5h) ou 3 horas (semana). Uso no celular, no site ou em outro computador faz a sobra parecer menor; várias conversas ao mesmo tempo podem fazê-la parecer maior.
 
 ## Botões
 
@@ -119,7 +125,8 @@ O mod acrescenta um texto curto de orientação às suas mensagens e, quando o t
 - **Não usa a internet**: o código não faz nenhuma chamada de rede.
 - **Não executa programas** e não escreve nos arquivos do seu projeto.
 - **Lê o final do registro da própria conversa**, só para saber se o `/goal` foi cumprido.
-- **Guarda no seu computador** a meta, o plano, o histórico das últimas metas e os nomes das skills e agentes usados. Há um filtro básico que oculta formatos comuns de chave; mesmo assim, não escreva segredos em metas.
+- **Acompanha cada resposta do modelo só para ler o gasto de tokens**: o texto passa sem alteração.
+- **Guarda no seu computador** a meta, o plano, o histórico das últimas metas, os nomes das skills e agentes usados e a contagem de tokens por dia (apagada depois de 8 dias). Há um filtro básico que oculta formatos comuns de chave; mesmo assim, não escreva segredos em metas.
 - **Pode agir na conversa**: ao clicar nos botões, envia uma mensagem em seu nome, liga ou desliga o `/goal` e interrompe a resposta em andamento.
 - Mods rodam dentro do seu Claude Code. Antes de instalar qualquer um (este também), vale ler o código: está em [`hooks/`](hooks/).
 
@@ -143,6 +150,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.14** — Tokens por tarefa, por meta (com agentes) e por dia, total no topo do quadro e projeção aproximada dos limites de 5h e semana. Novo acesso só para ler o gasto de cada resposta.
 - **1.0.13** — Meta fixa que não mistura pedidos paralelos, cronômetro só do tempo de trabalho, rodadas e tokens, parar pausa a meta, erro e limite no quadro, prova por critério e selo de agente trabalhando.
 - **1.0.12** — Itens prontos para você conferir, concluídas em grupos fechados com data e hora, barra do pedido atual, meta só para trabalho com 3 passos ou mais, instrução mais curta e opção Estilo de resposta (desligada).
 - **1.0.11** — Correções de uma revisão: a pendência não se perde, consumo antigo não passa por atual e skills não se misturam depois de fechar o app.

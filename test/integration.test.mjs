@@ -322,3 +322,22 @@ test('pausa manual: mensagem não retoma, sem orientação de meta e o plano nã
  assert.equal(JSON.stringify(goal().tasks),before);assert.equal(goal().paused,true);
  assert.match((await call({acao:'ver'})).result,/Retomada/);
 });
+
+test('skills: separa as deste pedido das usadas antes',async()=>{
+ $.session.id=async()=>'conversa-skills';
+ const use=skill=>run('tool.call',{tool:'Skill',skill},null,async()=>({result:'ok'}));
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());return out.filter(x=>/Neste pedido|Antes|✦|Nenhuma skill/.test(x))};
+ await run('session.start');
+ await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Skills',criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
+ await find(await draw(),x=>x.key==='meta-skills').onPress();
+ await run('turn.start');await use('antiga');await use('repetida');await run('turn.complete',{});
+ assert.deepEqual(await lines(),['Neste pedido','✦ antiga','✦ repetida']);
+ await run('turn.start');
+ assert.deepEqual(await lines(),['Neste pedido','Nenhuma skill ainda.','Antes','✦ antiga','✦ repetida']);
+ await use('repetida');await use('nova');
+ assert.deepEqual(await lines(),['Neste pedido','✦ repetida (2x)','✦ nova','Antes','✦ antiga']);
+ // skill de subagente ou turno de subagente não abre pedido novo
+ await run('turn.start',{agentId:'a'});await run('turn.complete',{agentId:'a'});
+ assert.equal((await lines())[1],'✦ repetida (2x)');
+});

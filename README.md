@@ -44,6 +44,8 @@
 | BLOQUEADA | vermelho | precisa de você |
 | CANCELADA | cinza | meta cancelada |
 
+**Lista de skills:** o quadro separa as usadas **neste pedido** das usadas **antes** na mesma conversa.
+
 ## Botões
 
 | Botão | O que faz |
@@ -122,6 +124,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.5** — A lista de skills separa as usadas neste pedido das usadas antes.
 - **1.0.4** — Responder a uma meta bloqueada libera o quadro na hora; com a meta pausada, o Claude atende o pedido sem retomar nem alterar a meta.
 - **1.0.3** — Todo pedido de trabalho ganha uma meta no quadro quando não há outra em andamento, mesmo sem você pedir.
 - **1.0.2** — As tarefas passam a ser marcadas no quadro durante o trabalho: o mod lembra o Claude quando algo anda e o quadro não muda.

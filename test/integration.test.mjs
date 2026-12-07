@@ -266,20 +266,21 @@ test('todo pedido ganha meta: sem meta, a primeira ação do pedido cobra o plan
  $.session.id=async()=>'conversa-sem-meta';
  const call=x=>run('tool.call',x,null,async()=>({result:'ok'}));
  const asked=await run('prompt.submit',{text:'resolva isso no meu codex',origin:{kind:'sdk'}});
- assert.match(asked.context.at(-1),/TODO PEDIDO DE TRABALHO/);
+ assert.match(asked.context.at(-1),/3 PASSOS OU MAIS/);assert.ok(asked.context.at(-1).length<1200,'texto curto: '+asked.context.at(-1).length);
  await run('turn.start');
  assert.equal((await call({tool:'ToolSearch'})).context,undefined);
  assert.equal((await call({tool:'Bash',agentId:'sub'})).context,undefined);
+ assert.equal((await call({tool:'Bash'})).context,undefined);assert.equal((await call({tool:'Read'})).context,undefined);
  assert.match((await call({tool:'Bash'})).context[0],/SEM META.*acao=planejar/);
  assert.equal((await call({tool:'Bash'})).context,undefined);
- await run('turn.start');assert.match((await call({tool:'Read'})).context[0],/SEM META/);
+ await run('turn.start');await call({tool:'Read'});await call({tool:'Read'});assert.match((await call({tool:'Read'})).context[0],/SEM META/);
  await run('turn.start');
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo:'Codex',criterios:['abre'],tarefas:[{titulo:'Corrigir',aceite:'abre'}]});
  assert.equal((await call({tool:'Bash'})).context,undefined);
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'}]});
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'validar',evidencia:'e'});
  assert.equal((await call({tool:'Bash'})).context,undefined);
- await run('turn.start');assert.match((await call({tool:'Bash'})).context[0],/SEM META/);
+ await run('turn.start');await call({tool:'Bash'});await call({tool:'Bash'});assert.match((await call({tool:'Bash'})).context[0],/SEM META/);
 });
 
 test('retomada: resposta do usuário libera na hora; sem confirmação o bloqueio volta',async()=>{
@@ -371,7 +372,7 @@ test('lista de tarefas: em aberto em cima, concluídas embaixo',async()=>{
  await call({acao:'planejar',titulo:'Ordem',criterios:['ok'],tarefas:['um','dois','tres','quatro','cinco'].map(titulo=>({titulo,aceite:'a'}))});
  await call({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:3,estado:'dispensada',evidencia:'e'},{id:4,estado:'executando'}]});
  await find(await draw(),x=>x.key==='meta-tarefas').onPress();
- assert.deepEqual(await lines(),['Em aberto','▶  quatro','○  dois','○  cinco','Concluídas','✓  um','–  tres']);
+ assert.deepEqual((await lines()).map(v=>v.split(' · ')[0]),['Em aberto','▶  quatro','○  dois','○  cinco','Concluídas','✓  um','–  tres']);
 });
 
 test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, até a nova chegar',async()=>{
@@ -396,18 +397,26 @@ test('consumo ao abrir o app: mostra a última leitura marcada como aproximada, 
  clock=t0+91*60000;await ticks.at(-1)();assert.equal(await chip(),'5h: 3% usado');assert.equal((await texts()).some(x=>x.startsWith('Lido há')),false);
 });
 
-test('concluídas agrupadas por pedido, o mais recente em cima',async()=>{
+test('concluídas em grupos fechados, com data e hora, o último concluído em cima',async()=>{
  $.session.id=async()=>'conversa-grupos';
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
- const lines=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));(n.children||[]).forEach(walk)};walk(await draw());const i=out.indexOf('Concluídas');return out.slice(i)};
+ const all=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Text')out.push(n.children.join(''));if(n.type==='Button'&&/^meta-grupo-/.test(n.key))out.push(n.label);(n.children||[]).forEach(walk)};walk(await draw());return out.slice(out.indexOf('Concluídas'))};
+ const before=clock;const at=(h,m)=>{clock=new Date(2026,11,7,h,m).getTime()};
  await run('session.start');
  const t=(titulo,etapa)=>({titulo,aceite:'a',...(etapa?{etapa}:{})});
  await call({acao:'planejar',titulo:'Grupos',criterios:['ok'],tarefas:[t('um','Publicar'),t('dois','Publicar'),t('solta'),t('tres','Consumo')]});
- await call({acao:'adicionar',tarefas:[t('quatro','Publicar'),t('aberta','Consumo')]});
- await call({acao:'atualizar',atualizacoes:[1,2,3,4,5].map(id=>({id,estado:'concluida',evidencia:'e'}))});
+ const done=id=>call({acao:'atualizar',atualizacoes:[{id,estado:'concluida',evidencia:'e'}]});
+ at(9,5);await done(4);at(10,0);await done(2);at(11,30);await done(3);at(14,45);await done(1);
+ // repetir a marcação não muda a hora; reabrir apaga
+ at(15,0);await done(4);
  await find(await draw(),x=>x.key==='meta-tarefas').onPress();
- assert.deepEqual((await lines()).slice(0,8),['Concluídas','▸ Publicar (3)','✓  um','✓  dois','✓  quatro','▸ Consumo (1)','✓  tres','▸ Outras (1)']);
+ assert.deepEqual(await all(),['Concluídas','▸ Publicar (2) · 07/12 14:45','▸ Consumo (1) · 07/12 09:05','▸ Outras (1) · 07/12 11:30']);
+ await find(await draw(),x=>x.type==='Button'&&x.label.startsWith('▸ Publicar')).onPress();
+ assert.deepEqual((await all()).slice(1,4),['▾ Publicar (2) · 07/12 14:45','✓  dois · 07/12 10:00','✓  um · 07/12 14:45']);
+ await call({acao:'atualizar',atualizacoes:[{id:4,estado:'pendente'}]});
+ assert.equal((await all()).some(x=>x.includes('Consumo (')),false);
+ clock=before;
 });
 
 const planOne=titulo=>run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo,criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
@@ -454,4 +463,58 @@ test('revisão: app fechado no meio da resposta não mistura skills',async()=>{
  await run('tool.call',{tool:'Skill',skill:'antiga'},null,async()=>({result:'ok'}));
  await run('session.start');await run('turn.start',{turnId:'y'});
  const a=storage.get('activity:session:rev-5');assert.notEqual(a.skills[0].r,a.req);
+});
+
+test('para você conferir: amarelo, não trava, e some quando conferido',async()=>{
+ $.session.id=async()=>'conf-1';await run('session.start');await run('turn.start',{turnId:'c'});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const has=async rx=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>rx.test(String(z))));
+ await plano({acao:'planejar',titulo:'C',criterios:['ok'],tarefas:[{titulo:'Ver cores',aceite:'a',etapa:'Cores'}]});
+ assert.match((await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'conferir'}]})).result,/evid/i);
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'conferir',evidencia:'olhar na tela'}]});await run('turn.complete',{turnId:'c'});
+ assert.ok(await has(/PARA CONFERIR/));assert.ok(await has(/Para você conferir \(1\): Ver cores/));assert.equal(await has(/Precisa de você/),false);
+ assert.equal(goalOf('conf-1').blocked??null,null);
+ assert.match((await plano({acao:'validar',evidencia:'x'})).result,/concluídas/);
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'usuário viu'}]});assert.equal(await has(/Para você conferir/),false);
+});
+
+test('barra e porcentagem são do pedido atual; o total fica no botão Tarefas',async()=>{
+ $.session.id=async()=>'pedido-1';await run('session.start');
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const has=async rx=>!!find(await draw(),x=>x.type==='Text'&&x.children.some(z=>rx.test(String(z))));
+ const t=(titulo,etapa)=>({titulo,aceite:'a',etapa});
+ await plano({acao:'planejar',titulo:'P',criterios:['ok'],tarefas:[t('a','Antigo'),t('b','Antigo'),t('c','Antigo')]});
+ await plano({acao:'atualizar',atualizacoes:[1,2,3].map(id=>({id,estado:'concluida',evidencia:'e'}))});
+ await plano({acao:'adicionar',tarefas:[t('d','Novo'),t('e','Novo')]});
+ await plano({acao:'atualizar',atualizacoes:[{id:4,estado:'concluida',evidencia:'e'}]});
+ assert.ok(await has(/^50% · 1\/2 neste pedido$/));assert.equal(find(await draw(),x=>x.key==='meta-tarefas').label,'Tarefas 4/5');
+});
+
+test('revisão 2: instrução mantém as regras, e pergunta não é empurrada para meta',async()=>{
+ $.session.id=async()=>'rev2-a';await run('session.start');
+ const g=(await talk('faça algo')).context.at(-1);
+ for(const rx of [/criterios/,/acao=validar/,/não execute/,/Não ignore permissões/,/nem repita/,/quando ele confirmar/])assert.match(g,rx);
+ await run('turn.start');const call=()=>run('tool.call',{tool:'Read'},null,async()=>({result:'ok'}));
+ await call();await call();assert.match((await call()).context[0],/só uma pergunta/);
+});
+
+test('revisão 2: o que o usuário abriu ou fechou continua assim quando chega grupo novo',async()=>{
+ $.session.id=async()=>'rev2-b';await run('session.start');
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ const heads=async()=>{const out=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='Button'&&/^meta-grupo-/.test(n.key))out.push(n.label);(n.children||[]).forEach(walk)};walk(await draw());return out};
+ const done=id=>plano({acao:'atualizar',atualizacoes:[{id,estado:'concluida',evidencia:'e'}]});
+ await plano({acao:'planejar',titulo:'G',criterios:['ok'],tarefas:[{titulo:'a',aceite:'a',etapa:'A'}]});await done(1);
+ await find(await draw(),x=>x.key==='meta-tarefas').onPress();
+ await find(await draw(),x=>x.type==='Button'&&x.label.startsWith('▸ A (1)')).onPress();
+ await plano({acao:'adicionar',tarefas:[{titulo:'b',aceite:'a',etapa:'B'}]});await done(2);
+ assert.deepEqual((await heads()).map(v=>v.split(' · ')[0]),['▸ B (1)','▾ A (1)']);
+});
+
+test('revisão 2: mensagem com itens para conferir leva os números; meta concluída ainda avisa',async()=>{
+ $.session.id=async()=>'rev2-c';await run('session.start');await planOne('H');
+ await plano({acao:'atualizar',atualizacoes:[{id:1,estado:'conferir',evidencia:'ver'}]});
+ assert.match((await talk('vi, está certo')).context.join(' '),/PARA CONFERIR: #1 t\./);
+ const saved=storage.get('session:rev2-c');saved.goal.status='concluida';saved.goal.endedAt=clock;
+ $.session.id=async()=>'rev2-d';storage.set('session:rev2-d',saved);await run('session.start');
+ assert.ok(find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.type==='Text'&&x.children.some(z=>String(z).startsWith('Para você conferir (1)'))));
 });

@@ -12,12 +12,14 @@
 |---|---|
 | Meta e plano | O Claude escreve o objetivo, os critérios de aceite e as tarefas |
 | Uma meta por projeto | Aprovações, mudanças e próximos passos entram na mesma meta, para acompanhar a evolução desde o início |
-| Barra de progresso | Quantas tarefas foram concluídas |
+| Barra de progresso | O andamento do pedido atual; o botão **Tarefas** mostra o total da meta |
 | Cronômetro | Tempo de trabalho; para quando a meta está pausada, bloqueada ou concluída |
 | Roda girando | Mostra que a meta está em andamento |
 | "Precisa de você" | Quando o Claude depende de uma resposta, o quadro avisa o que falta |
 | Botões | Pausar, retomar, ver o plano, editar e excluir |
-| Tarefas | Lista completa, com o que já foi feito |
+| Tarefas | Lista completa; as concluídas em grupos fechados, com data e hora |
+| "Para você conferir" | O que está pronto e só falta você olhar, sem travar o resto |
+| Estilo de resposta (opcional) | Avisos de skill e agente e fecho com Resultado e Pendências. Vem desligado |
 | Skills, agentes e consumo | O que foi usado nesta conversa e quanto da memória e do limite já foi |
 | Ligação com o `/goal` | Peça "crie uma meta: …" e o `/goal` do app é ligado |
 
@@ -37,6 +39,7 @@
 | PLANEJANDO | azul | o Claude está montando o plano |
 | TRABALHANDO | verde | executando |
 | AGUARDANDO | cinza | esperando a próxima mensagem |
+| PARA CONFERIR | amarelo | há algo pronto esperando você olhar |
 | EM VALIDAÇÃO | roxo | tarefas feitas, conferindo as provas |
 | CONCLUÍDA | verde | objetivo cumprido |
 | PAUSADA | amarelo | você pausou |
@@ -46,7 +49,7 @@
 
 **Lista de skills:** o quadro separa as usadas **neste pedido** das usadas **antes** na mesma conversa.
 
-**Lista de tarefas:** as em aberto ficam em cima e as concluídas embaixo. As concluídas aparecem agrupadas por pedido, o mais recente em cima.
+**Lista de tarefas:** primeiro o que falta você conferir, depois as em aberto e por fim as concluídas. As concluídas ficam em grupos por pedido, todos fechados (toque no nome para abrir), com data e hora; o grupo concluído por último vem em cima. Tarefas concluídas antes da versão 1.0.12 ficam sem data.
 
 **Consumo:** mostra quanto já foi **usado**. O botão traz o limite mais perto do fim; o painel mostra todos e em quanto tempo voltam. Logo ao abrir o app aparece a última leitura, marcada com `~`, até o Claude responder.
 
@@ -92,8 +95,12 @@ Depois reabra o app.
 ## Como usar
 
 - **Meta que o Claude persegue até cumprir:** escreva `crie uma meta: arrumar a página de contato e testar` (ou use `/goal`).
-- **Qualquer pedido de trabalho:** peça normalmente. Se não houver uma meta em andamento, o Claude cria uma, mesmo para um passo só. Perguntas e conversa ficam sem meta.
+- **Pedido de trabalho com 3 passos ou mais:** peça normalmente. Se não houver uma meta em andamento, o Claude cria uma. Perguntas, conversa e coisas pequenas ficam sem meta nova.
 - `/meta` abre o plano. `/meta ocultar` e `/meta exibir` escondem e mostram o quadro. `/meta auto-off` desliga as instruções automáticas só nesta conversa.
+
+### Estilo de resposta (opcional)
+
+Ligue a opção **Estilo de resposta** do plugin (na instalação, ou depois em `/config` no terminal) para o Claude avisar quando usa uma skill ou um agente e fechar o trabalho com **✅ Resultado** e **⚠️ Pendências**. Vem desligada. É uma orientação ao modelo, então ele pode falhar de vez em quando, e usa um pouco mais do seu limite. O mod não instala skills.
 
 ### Desligar as instruções automáticas
 
@@ -128,6 +135,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.12** — Itens prontos para você conferir, concluídas em grupos fechados com data e hora, barra do pedido atual, meta só para trabalho com 3 passos ou mais, instrução mais curta e opção Estilo de resposta (desligada).
 - **1.0.11** — Correções de uma revisão: a pendência não se perde, consumo antigo não passa por atual e skills não se misturam depois de fechar o app.
 - **1.0.10** — As tarefas concluídas aparecem agrupadas por pedido, o mais recente em cima.
 - **1.0.9** — Consumo em uma linha só, com letra menor e coluna mais larga.

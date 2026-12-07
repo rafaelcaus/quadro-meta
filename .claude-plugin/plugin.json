@@ -1,6 +1,6 @@
 {
   "name": "quadro-meta",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Quadro da meta acima da caixa de mensagem: plano, progresso, tempo, tarefas, skills, agentes e consumo. Em português.",
   "author": {
     "name": "rafaelcaus",
@@ -24,8 +24,14 @@
     "instrucoes_automaticas": {
       "type": "boolean",
       "title": "Instruções automáticas",
-      "description": "Ligado: o mod orienta o Claude a montar o plano a cada pedido. Desligado: só quando você usar /goal ou pedir o plano.",
+      "description": "Ligado: o mod orienta o Claude a montar o plano em trabalhos com 3 passos ou mais e a marcar as tarefas. Desligado: só quando você usar /goal ou pedir o plano.",
       "default": true
+    },
+    "estilo_de_resposta": {
+      "type": "boolean",
+      "title": "Estilo de resposta",
+      "description": "Ligado: o Claude avisa quando usa uma skill ou um agente e fecha o trabalho com Resultado e Pendências. Usa um pouco mais do seu limite.",
+      "default": false
     }
   }
 }

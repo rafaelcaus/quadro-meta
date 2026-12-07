@@ -1,6 +1,6 @@
 // Pure state machine. No network, shell, filesystem or model access.
 export const VERSION = 1
-export const STATES = ['pendente','executando','bloqueada','concluida','dispensada']
+export const STATES = ['pendente','executando','bloqueada','conferir','concluida','dispensada']
 export const DONE = new Set(['concluida','dispensada'])
 const copy = x => JSON.parse(JSON.stringify(x))
 // Strip control characters, terminal escapes and common secret patterns.
@@ -32,9 +32,24 @@ export function progress(g) {
   const done=tasks.filter(t=>t.status==='concluida').length
   return {done,total:tasks.length,pct:tasks.length?Math.floor(done/tasks.length*100):null}
 }
+// Andamento do pedido atual (etapa): a em execução; senão a primeira aberta do último pedido registrado.
+export function currentRequest(g) {
+  const tasks=(g?.tasks||[]).filter(t=>t.status!=='dispensada')
+  const last=(g?.lastIds||[]).map(id=>tasks.find(t=>t.id===id)).filter(Boolean)
+  const name=(tasks.find(t=>t.status==='executando'&&t.group)||last.find(t=>['pendente','bloqueada'].includes(t.status)&&t.group)||(g?.lastIds?null:tasks.find(t=>['pendente','bloqueada'].includes(t.status)&&t.group))||last.at(-1)||tasks.at(-1))?.group
+  if(!name)return null
+  const list=tasks.filter(t=>t.group===name),done=list.filter(t=>t.status==='concluida').length
+  return {name,done,total:list.length,pct:Math.floor(done/list.length*100)}
+}
 export function elapsed(g,now) {
   const sec=Math.max(0,Math.floor(((g.endedAt??now)-g.startedAt)/1000));
   return [Math.floor(sec/3600),Math.floor(sec%3600/60),sec%60].map(x=>String(x).padStart(2,'0')).join(':')
+}
+// Data e hora curtas da conclusão (hora do computador). Tarefa antiga, sem registro, fica sem data.
+export function stamp(ms) {
+  if(!Number.isFinite(ms))return ''
+  const d=new Date(ms),two=n=>String(n).padStart(2,'0')
+  return `${two(d.getDate())}/${two(d.getMonth()+1)} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 export function statusLabel(g) {
   if(g.status==='cancelada')return 'CANCELADA'
@@ -44,6 +59,7 @@ export function statusLabel(g) {
   if(g.status==='revisao')return g.source==='native'?'VALIDAÇÃO /GOAL':'EM VALIDAÇÃO'
   if(progress(g).pct===100)return 'EM VALIDAÇÃO'
   if(g.tasks.some(t=>t.status==='bloqueada'))return 'COM BLOQUEIO'
+  if(!g.working&&g.tasks.some(t=>t.status==='conferir'))return 'PARA CONFERIR'
   return g.working?'TRABALHANDO':'AGUARDANDO'
 }
 export function summary(g) {
@@ -53,6 +69,7 @@ export function summary(g) {
 }
 function append(g,items) {
   if(!Array.isArray(items)||items.length<1||g.tasks.length+items.length>200) throw Error('Informe entre 1 e 200 tarefas no total.')
+  g.lastIds=items.map((_,i)=>g.nextId+i)
   for(const x of items) {
     const title=clean(x?.titulo,180), criterion=clean(x?.aceite,300),group=clean(x?.etapa,80)
     if(!title||!criterion)throw Error('Cada tarefa exige título e critério de aceite.')
@@ -80,7 +97,8 @@ export function apply(state,input,now,{working=true}={}) {
     } else {
       // Uma meta por projeto: tarefa nova numa meta concluída reabre a mesma meta, sem contar o tempo parado.
       if(action==='adicionar'&&g?.status==='concluida'&&Array.isArray(input.tarefas)&&input.tarefas.length) {g.startedAt+=Math.max(0,now-(g.endedAt??now));Object.assign(g,{endedAt:null,source:'auto',status:'ativa',working,validation:null,nativeCheck:null,blocked:null,paused:false})}
-      if(!g||terminal(g)||g.status==='planejando')throw Error('Não existe plano em andamento. Use planejar quando houver uma nova meta.')
+      const confirming=action==='atualizar'&&g?.status==='concluida'&&Array.isArray(input.atualizacoes)&&input.atualizacoes.length>0&&input.atualizacoes.every(c=>g.tasks.find(t=>t.id===c?.id)?.status==='conferir')
+      if(!g||(terminal(g)&&!confirming)||g.status==='planejando')throw Error('Não existe plano em andamento. Use planejar quando houver uma nova meta.')
       if(action==='adicionar') {
         const title=clean(input.titulo,160),criteria=Array.isArray(input.criterios)?input.criterios.map(x=>clean(x,300)).filter(Boolean).slice(0,20):[]
         if(input.tarefas?.length||(!title&&!criteria.length))append(g,input.tarefas)
@@ -95,11 +113,14 @@ export function apply(state,input,now,{working=true}={}) {
           if(ids.has(c.id))throw Error('ID repetido na mesma atualização.');ids.add(c.id)
           const t=g.tasks.find(t=>t.id===c.id),status=c.estado,note=clean(c.evidencia,400)
           if(!t||!STATES.includes(status))throw Error('ID ou estado inválido.')
-          if(['concluida','dispensada','bloqueada'].includes(status)&&!note)throw Error('Conclusão, dispensa ou bloqueio exige evidência/justificativa.')
+          if(['concluida','dispensada','bloqueada','conferir'].includes(status)&&!note)throw Error('Conclusão, dispensa ou bloqueio exige evidência/justificativa.')
           if(t.status==='concluida'&&status==='dispensada')throw Error('Não dispense uma tarefa concluída; reabra primeiro se necessário.')
+          if(!DONE.has(status))delete t.at;else if(t.status!==status)t.at=now
           t.status=status;t.note=note
         }
-        g.validation=null;g.status='ativa'
+        // Meta concluída continua concluída se o item foi aceito; se voltou a ficar aberto, ela reabre.
+        if(!confirming){g.validation=null;g.status='ativa'}
+        else if(changes.some(c=>!DONE.has(c.estado))){g.startedAt+=Math.max(0,now-(g.endedAt??now));Object.assign(g,{endedAt:null,source:'auto',status:'ativa',working,validation:null,nativeCheck:null,blocked:null,paused:false})}
       } else if(action==='validar') {
         const p=progress(g),proof=clean(input.evidencia,1000)
         if(!proof||!p.total||p.done!==p.total||g.tasks.some(t=>!DONE.has(t.status)))throw Error('Validação exige todas as tarefas necessárias concluídas e evidência final.')

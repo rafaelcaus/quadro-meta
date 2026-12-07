@@ -409,3 +409,49 @@ test('concluídas agrupadas por pedido, o mais recente em cima',async()=>{
  await find(await draw(),x=>x.key==='meta-tarefas').onPress();
  assert.deepEqual((await lines()).slice(0,8),['Concluídas','▸ Publicar (3)','✓  um','✓  dois','✓  quatro','▸ Consumo (1)','✓  tres','▸ Outras (1)']);
 });
+
+const planOne=titulo=>run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'planejar',titulo,criterios:['ok'],tarefas:[{titulo:'t',aceite:'a'}]});
+const goalOf=k=>storage.get('session:'+k).goal;
+const talk=text=>run('prompt.submit',{text,origin:{kind:'composer'}});
+const plano=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+
+test('revisão: trabalho de outro assunto não apaga a pendência',async()=>{
+ $.session.id=async()=>'rev-1';await run('session.start');await planOne('A');await plano({acao:'bloquear',evidencia:'assinatura'});
+ await talk('arrume outra coisa');await run('turn.start',{turnId:'x'});
+ await plano({acao:'adicionar',tarefas:[{titulo:'outra',aceite:'a'}]});await plano({acao:'atualizar',atualizacoes:[{id:2,estado:'executando'}]});
+ await run('turn.complete',{turnId:'x'});assert.equal(goalOf('rev-1').blocked?.reason,'assinatura');
+});
+
+test('revisão: pausar durante a conferência guarda a pendência',async()=>{
+ $.session.id=async()=>'rev-2';$.turn={abort:async()=>{}};await run('session.start');await planOne('B');await plano({acao:'bloquear',evidencia:'assinatura'});
+ await talk('hum');await run('turn.start',{turnId:'x'});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
+ await find(await draw(),x=>x.key==='meta-pause').onPress();await run('turn.complete',{turnId:'x'});
+ const g=goalOf('rev-2');assert.equal(g.paused,true);assert.equal(g.blocked?.reason,'assinatura');
+ assert.ok(find(await draw(),x=>x.type==='Text'&&x.children.includes('⏸ PAUSADA')));
+});
+
+test('revisão: pergunta pulada não troca o motivo do bloqueio',async()=>{
+ $.session.id=async()=>'rev-3';await run('session.start');await planOne('C');await plano({acao:'bloquear',evidencia:'assinatura'});
+ await talk('outra coisa');await run('turn.start',{turnId:'x'});
+ await run('tool.call',{tool:'AskUserQuestion'},null,async()=>({result:{answers:{q:'[No preference]'}}}));
+ await run('turn.complete',{turnId:'x'});assert.equal(goalOf('rev-3').blocked.reason,'assinatura');
+});
+
+test('revisão: conversa parada não sobrescreve consumo maior da mesma janela',async()=>{
+ const t0=20000000,iso=new Date(t0+3600000).toISOString();const use=p=>async()=>({context:{percent:1},rateLimits:[{kind:'five_hour',percentUsed:p,resetsAt:iso}]});
+ const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);const chip=async()=>find(await draw(),x=>x.key==='meta-consumo').label;
+ storage.delete('limits');clock=t0;
+ $.session.id=async()=>'rev-nova';$.session.usage=use(90);await run('session.start');
+ $.session.id=async()=>'rev-parada';$.session.usage=use(20);await run('session.start');await planOne('D');
+ assert.equal(storage.get('limits').rateLimits[0].percentUsed,90);assert.equal(await chip(),'5h: 90% usado');
+ // janela já reiniciada: o número antigo não aparece
+ clock=t0+7200000;await ticks.at(-1)();assert.equal(await chip(),'Memória: 1% usada');
+});
+
+test('revisão: app fechado no meio da resposta não mistura skills',async()=>{
+ $.session.id=async()=>'rev-5';await run('session.start');await run('turn.start',{turnId:'x'});
+ await run('tool.call',{tool:'Skill',skill:'antiga'},null,async()=>({result:'ok'}));
+ await run('session.start');await run('turn.start',{turnId:'y'});
+ const a=storage.get('activity:session:rev-5');assert.notEqual(a.skills[0].r,a.req);
+});

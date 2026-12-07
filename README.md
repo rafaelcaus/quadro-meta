@@ -128,6 +128,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.11** — Correções de uma revisão: a pendência não se perde, consumo antigo não passa por atual e skills não se misturam depois de fechar o app.
 - **1.0.10** — As tarefas concluídas aparecem agrupadas por pedido, o mais recente em cima.
 - **1.0.9** — Consumo em uma linha só, com letra menor e coluna mais larga.
 - **1.0.8** — Ao abrir o app, os limites já aparecem pela última leitura, marcada com ~, até a primeira resposta.

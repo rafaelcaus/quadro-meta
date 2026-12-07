@@ -11,6 +11,9 @@ export function addAgent(a,id,name){if(typeof id!=='string'||!id)return false;a.
 export function endAgent(a,id,aborted){const x=a.agents.find(v=>v.id===id);if(!x)return false;x.state=aborted?'interrompido':'encerrado';return true}
 const LIMITS={five_hour:'5h',seven_day:'Semana'}
 const limitsOf=u=>(Array.isArray(u?.rateLimits)?u.rateLimits:[]).filter(v=>num(v?.percentUsed)!==null).slice(0,4)
+// Conversa parada informa número antigo: na mesma janela fica o maior; janela mais nova vence.
+export function freshest(v,saved){const next={kind:v.kind,percentUsed:v.percentUsed,resetsAt:v.resetsAt};const old=(saved||[]).find(x=>x.kind===v.kind);const a=Date.parse(old?.resetsAt),b=Date.parse(v.resetsAt);if(!old||!a||!b)return next;if(a-b>60000)return old;return Math.abs(a-b)<=60000&&old.percentUsed>v.percentUsed?old:next}
+export const openLimits=(list,now)=>list.filter(v=>!v.resetsAt||Date.parse(v.resetsAt)>now)
 const nameOf=v=>LIMITS[v.kind]||'Limite '+(clean(v.kind,40)||'do plano')
 // Quanto falta para o limite voltar; contado em duração para não depender de fuso.
 const span=min=>{const h=Math.floor(min/60);return h>=24?`${Math.floor(h/24)}d ${h%24}h`:h?`${h}h${String(min%60).padStart(2,'0')}`:`${min}min`}

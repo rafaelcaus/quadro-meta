@@ -87,7 +87,7 @@ Depois reabra o app.
 
 ### Desligar as instruções automáticas
 
-O mod acrescenta um texto curto de orientação às suas mensagens, o que gasta um pouco do seu limite. Para parar com isso, desligue a opção **Instruções automáticas** do plugin (na instalação, ou depois em `/config` no terminal). O `/goal` e os avisos de meta pausada ou bloqueada continuam.
+O mod acrescenta um texto curto de orientação às suas mensagens e, quando o trabalho anda sem o quadro mudar, um lembrete para o Claude marcar as tarefas. Isso gasta um pouco do seu limite. Para parar com isso, desligue a opção **Instruções automáticas** do plugin (na instalação, ou depois em `/config` no terminal). O `/goal` e os avisos de meta pausada ou bloqueada continuam.
 
 ## Segurança e privacidade
 
@@ -118,6 +118,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.2** — As tarefas passam a ser marcadas no quadro durante o trabalho: o mod lembra o Claude quando algo anda e o quadro não muda.
 - **1.0.1** — Uma meta por projeto: a mesma meta cresce e muda com o plano, em vez de começar outra a cada aprovação.
 - **1.0.0** — primeira versão pública.
 

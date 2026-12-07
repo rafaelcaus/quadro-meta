@@ -244,3 +244,19 @@ test('cada botão de ação tem sua cor; editar tem Salvar verde e Cancelar verm
  assert.equal(goal().title,'Meta cores nova');assert.ok(!find(await draw(),x=>x.key==='meta-input'));
  await press('delete');await press('delete-yes');delete el.Input;
 });
+
+test('quadro parado: lembra de marcar quando o trabalho anda e a tarefa não muda',async()=>{
+ $.session.id=async()=>'conversa-lembrete';
+ const call=x=>run('tool.call',x,null,async()=>({result:'ok'}));
+ const plan=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ await plan({acao:'planejar',titulo:'Lembrete',criterios:['ok'],tarefas:[{titulo:'Primeira',aceite:'a'},{titulo:'Segunda',aceite:'b'}]});
+ for(let i=0;i<5;i++)assert.equal((await call({tool:'Bash'})).context,undefined);
+ assert.match((await call({tool:'Bash'})).context[0],/QUADRO.*#1 Primeira.*#2 Segunda/);
+ assert.equal((await call({tool:'Bash'})).context,undefined);
+ assert.match((await call({tool:'mcp__ccd_turn__update_plan',advance:true})).context[0],/QUADRO/);
+ assert.match((await call({tool:'TaskUpdate',status:'completed'})).context[0],/QUADRO/);
+ assert.equal((await call({tool:'mcp__ccd_turn__update_plan',items:[{content:'x',status:'in_progress'}]})).context,undefined);
+ assert.equal((await call({tool:'TaskUpdate',status:'completed',agentId:'sub'})).context,undefined);
+ await plan({acao:'atualizar',atualizacoes:[{id:1,estado:'concluida',evidencia:'e'},{id:2,estado:'concluida',evidencia:'e'}]});
+ assert.equal((await call({tool:'TaskUpdate',status:'completed'})).context,undefined);
+});

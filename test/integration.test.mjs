@@ -94,6 +94,7 @@ test('bloqueio: mostra o que falta, orienta o próximo pedido e desbloqueia',asy
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const has=async v=>!!find(await draw(),x=>x.type==='Text'&&x.children.includes(v));
  const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ $.prompt={submit:async()=>({})};$.clock.after=()=>{};await find(await draw(),x=>x.key==='meta-play').onPress();assert.equal(goal().paused,false);
  assert.match((await call({acao:'bloquear'})).result,/o que falta/);
  await call({acao:'bloquear',evidencia:'autorizar a publicação'});assert.ok(await has('! BLOQUEADA'));assert.ok(await has('autorizar a publicação'));
  const r=await run('prompt.submit',{text:'pode publicar',origin:{kind:'sdk'}});assert.match(r.context[0],/META BLOQUEADA aguardando: autorizar a publicação/);assert.match(r.context[1],/acao=bloquear/);
@@ -112,7 +113,7 @@ test('bloqueada: tempo parado, botão Retomar pede para continuar sem virar auto
  const goal=()=>storage.get('session:fake-conversation').goal;
  const draw=()=>run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null);
  const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
- clock=2000000;await call({acao:'desbloquear'});await find(await draw(),x=>x.key==='meta-play').onPress();while(timers.length)await timers.shift()();sent.length=0;await run('turn.start');const t0=goal().startedAt;
+ clock=2000000;await call({acao:'desbloquear'});await find(await draw(),x=>x.key==='meta-play')?.onPress();while(timers.length)await timers.shift()();sent.length=0;await run('turn.start');const t0=goal().startedAt;
  await call({acao:'bloquear',evidencia:'autorizar a publicação'});
  clock+=90000;await ticks[0]();let d=await draw();assert.equal(find(d,x=>x.key==='meta-pause'),null);assert.equal(find(d,x=>x.key==='meta-play').label,'▶ Retomar');
  const frozen=find(d,x=>x.type==='Text'&&/^\d\d:\d\d:\d\d$/.test(String(x.children[0]))).children[0];
@@ -279,4 +280,45 @@ test('todo pedido ganha meta: sem meta, a primeira ação do pedido cobra o plan
  await run('tool.call',{tool:'mcp__quadro-meta__plano',acao:'validar',evidencia:'e'});
  assert.equal((await call({tool:'Bash'})).context,undefined);
  await run('turn.start');assert.match((await call({tool:'Bash'})).context[0],/SEM META/);
+});
+
+test('retomada: resposta do usuário libera na hora; sem confirmação o bloqueio volta',async()=>{
+ $.session.id=async()=>'conversa-retomada';const goal=()=>storage.get('session:conversa-retomada').goal;
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ const say=(text,extra={})=>run('prompt.submit',{text,origin:{kind:'composer'},...extra});
+ await run('command.run',{command:'goal',args:'clear'},{command:'goal'},async()=>({}));
+ clock=500000;await run('turn.start',{turnId:'r1'});
+ await call({acao:'planejar',titulo:'Retomada',criterios:['ok'],tarefas:[{titulo:'Um',aceite:'a'}]});
+ await call({acao:'bloquear',evidencia:'escolher a cor'});await run('turn.complete',{turnId:'r1'});
+ const startedAt=goal().startedAt;
+ // outro assunto: libera enquanto atende, volta igual no fim
+ clock=600000;const other=await say('que horas são?');assert.equal(goal().blocked,null);assert.match(other.context[0],/escolher a cor/);
+ await run('turn.start',{turnId:'r2'});await run('turn.complete',{turnId:'r2'});
+ assert.equal(goal().blocked.reason,'escolher a cor');assert.equal(goal().startedAt,startedAt);
+ // o Parar do app nativo também enxerga o bloqueio de volta
+ await say('e o dólar?');await run('classic.Stop',{});assert.equal(goal().blocked.reason,'escolher a cor');
+ // resposta confirmada pelo Claude: continua liberada
+ clock=700000;await say('azul');await run('turn.start',{turnId:'r3'});await call({acao:'desbloquear'});await run('turn.complete',{turnId:'r3'});
+ assert.equal(goal().blocked,null);assert.equal(goal().held,undefined);
+ // aviso automático, subagente e comando não liberam
+ await call({acao:'bloquear',evidencia:'sua assinatura'});
+ for(const e of [{origin:{kind:'task-notification'}},{origin:{kind:'plugin'}},{isMeta:true},{agentId:'x'}]){await say('x',e);assert.ok(goal().blocked)}
+ await say('/clear');assert.ok(goal().blocked);
+ await call({acao:'desbloquear'});
+});
+
+test('pausa manual: mensagem não retoma, sem orientação de meta e o plano não muda',async()=>{
+ $.session.id=async()=>'conversa-retomada';const goal=()=>storage.get('session:conversa-retomada').goal;
+ const call=x=>run('tool.call',{tool:'mcp__quadro-meta__plano',...x});
+ $.turn={abort:async()=>{}};
+ await call({acao:'bloquear',evidencia:'x'});await call({acao:'desbloquear'});
+ await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-play'||x.key==='meta-pause').onPress();
+ if(!goal().paused){await find(await run('ui.render',{props:{}},{component:'AbovePrompt'},async()=>null),x=>x.key==='meta-pause').onPress()}
+ assert.equal(goal().paused,true);
+ const before=JSON.stringify(goal().tasks);
+ const m=await run('prompt.submit',{text:'faça outra coisa',origin:{kind:'composer'}});
+ assert.equal(m.context.length,1);assert.match(m.context[0],/META PAUSADA/);assert.equal(goal().paused,true);
+ for(const acao of ['adicionar','atualizar','planejar','desbloquear','bloquear','validar'])assert.match((await call({acao,evidencia:'x',titulo:'y',criterios:['z'],tarefas:[{titulo:'n',aceite:'a'}],atualizacoes:[{id:1,estado:'executando'}]})).result,/pausada/i,acao);
+ assert.equal(JSON.stringify(goal().tasks),before);assert.equal(goal().paused,true);
+ assert.match((await call({acao:'ver'})).result,/Retomada/);
 });

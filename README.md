@@ -54,6 +54,10 @@
 | ✎ Editar | Muda o objetivo (Salvar ou Cancelar) |
 | ✕ Excluir | Pede confirmação antes de tirar a meta |
 
+**Meta bloqueada:** quando você responde, o quadro libera na hora. Se a mensagem for de outro assunto, o bloqueio volta ao fim da resposta.
+
+**Meta pausada por você:** só o botão Retomar religa. Enquanto isso o Claude atende seus pedidos normalmente, sem mexer na meta.
+
 ## Instalar
 
 Precisa do Claude Code **2.1.335 ou mais novo**, com suporte a mods.
@@ -118,6 +122,7 @@ Abra uma [issue](https://github.com/rafaelcaus/quadro-meta/issues) dizendo o que
 
 ## Novidades
 
+- **1.0.4** — Responder a uma meta bloqueada libera o quadro na hora; com a meta pausada, o Claude atende o pedido sem retomar nem alterar a meta.
 - **1.0.3** — Todo pedido de trabalho ganha uma meta no quadro quando não há outra em andamento, mesmo sem você pedir.
 - **1.0.2** — As tarefas passam a ser marcadas no quadro durante o trabalho: o mod lembra o Claude quando algo anda e o quadro não muda.
 - **1.0.1** — Uma meta por projeto: a mesma meta cresce e muda com o plano, em vez de começar outra a cada aprovação.
